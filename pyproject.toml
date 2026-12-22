@@ -18,8 +18,10 @@ dependencies = [
 ]
 
 [project.scripts]
-jobapp = "jobapp.app.launch:main"
 jobapp-import = "jobapp.importer:main"
+
+[project.gui-scripts]
+jobapp = "jobapp.desktop.app:main"
 
 [dependency-groups]
 dev = [

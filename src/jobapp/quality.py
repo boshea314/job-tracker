@@ -86,3 +86,20 @@ def match_key(company: str | None, role: str | None) -> str:
     """Company + role ignoring case, punctuation and Sr./Senior, for duplicate checks."""
     words = [w for w in _norm(role).split() if w not in {"sr", "senior"}]
     return f"{_norm(company)}|{' '.join(words)}"
+
+
+def data_quality(df):
+    """Every problem in a frame from `tracker.load_frame`, one row per problem."""
+    import pandas as pd
+    from types import SimpleNamespace
+
+    shared = shared_links(df.itertuples())
+    issues = []
+    for r in df.itertuples():
+        row = SimpleNamespace(**{k: (None if not isinstance(v, str) and pd.isna(v) else v)
+                                 for k, v in r._asdict().items()})
+        for p in problems(row) + ([shared[r.id]] if r.id in shared else []):
+            issues.append({"sheet row": row.sheet_row, "company": r.company, "role": row.role,
+                           "problem": p})
+    out = pd.DataFrame(issues, columns=["sheet row", "company", "role", "problem"])
+    return out.sort_values("sheet row", na_position="last", ignore_index=True)

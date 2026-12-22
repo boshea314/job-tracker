@@ -18,10 +18,14 @@ DEFAULT_SQLITE = DATA_DIR / "jobtracker.db"
 LEGACY_DB = Path(__file__).resolve().parents[2] / "data" / "jobapp.db"
 
 
+def _default_sqlite() -> Path:
+    return DEFAULT_SQLITE
+
+
 @dataclass
 class ConnectionSettings:
     kind: str = "sqlite"  # "sqlite" or "postgresql"
-    sqlite_path: str = field(default_factory=lambda: str(DEFAULT_SQLITE))
+    sqlite_path: str = field(default_factory=lambda: str(_default_sqlite()))
     host: str = "localhost"
     port: int = 5432
     database: str = ""
@@ -50,7 +54,8 @@ class ConnectionSettings:
         return self.kind == "postgresql"
 
 
-def load(path: Path = CONFIG_FILE) -> ConnectionSettings | None:
+def load(path: Path | None = None) -> ConnectionSettings | None:
+    path = path or CONFIG_FILE
     if not path.exists():
         return None
     raw = json.loads(path.read_text(encoding="utf-8"))
@@ -58,7 +63,8 @@ def load(path: Path = CONFIG_FILE) -> ConnectionSettings | None:
     return ConnectionSettings(**{k: v for k, v in raw.items() if k in known})
 
 
-def save(settings: ConnectionSettings, path: Path = CONFIG_FILE) -> None:
+def save(settings: ConnectionSettings, path: Path | None = None) -> None:
+    path = path or CONFIG_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")
 
@@ -69,11 +75,12 @@ def env_url() -> URL | None:
     return make_url(raw) if raw else None
 
 
-def move_legacy_db(dest: Path = DEFAULT_SQLITE, legacy: Path = LEGACY_DB) -> Path:
+def move_legacy_db(dest: Path | None = None, legacy: Path | None = None) -> Path:
     """Copy the pre-desktop database into the app's data folder and retire the old file.
 
     The old file is renamed, not deleted, so nothing keeps using it by mistake.
     """
+    dest, legacy = dest or DEFAULT_SQLITE, legacy or LEGACY_DB
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         raise FileExistsError(f"{dest} already exists; nothing was moved.")

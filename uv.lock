@@ -453,11 +453,6 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 
-[package.optional-dependencies]
-postgres = [
-    { name = "psycopg", extra = ["binary"] },
-]
-
 [package.dev-dependencies]
 dev = [
     { name = "pyinstaller" },
@@ -473,7 +468,6 @@ requires-dist = [
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "platformdirs", specifier = ">=4.16.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.2" },
     { name = "pyside6", specifier = ">=6.12.1" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "reportlab", specifier = ">=4" },
@@ -481,7 +475,6 @@ requires-dist = [
     { name = "streamlit", specifier = ">=1.69.0" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-provides-extras = ["postgres"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -1,6 +1,7 @@
 """Read and change applications for the Tracker page. Every write goes through here."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -62,11 +63,11 @@ def row_dict(a: Application) -> dict[str, Any]:
 @dataclass
 class Filters:
     """What the Tracker shows. Empty sets and None mean "don't filter on this"."""
-    statuses: set[str] = field(default_factory=set)
+    statuses: set[str] = dc_field(default_factory=set)
     date_from: date | None = None
     date_to: date | None = None
     search: str = ""
-    boards: set[str] = field(default_factory=set)
+    boards: set[str] = dc_field(default_factory=set)
     pay: str = "all"  # "all", "year", "hour" or "none"
     salary_min: float | None = None
     salary_max: float | None = None

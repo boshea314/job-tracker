@@ -6,10 +6,10 @@ import keyring
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from keyring.backend import KeyringBackend
 from keyring.errors import KeyringError
 from sqlalchemy import create_engine, inspect, text
 
+from conftest import MemoryKeyring
 from jobapp import config, keychain
 from jobapp.db import open_database, resolve_url
 from jobapp.models import Base
@@ -157,25 +157,6 @@ def test_legacy_database_is_moved_not_deleted(tmp_path):
 
 # ---------- keychain ----------
 
-class MemoryKeyring(KeyringBackend):
-    priority = 1
-
-    def __init__(self):
-        self.store = {}
-
-    def get_password(self, service, user):
-        return self.store.get((service, user))
-
-    def set_password(self, service, user, password):
-        self.store[(service, user)] = password
-
-    def delete_password(self, service, user):
-        from keyring.errors import PasswordDeleteError
-        if (service, user) not in self.store:
-            raise PasswordDeleteError()
-        del self.store[(service, user)]
-
-
 class BrokenKeyring(MemoryKeyring):
     def get_password(self, service, user):
         raise KeyringError("backend down")
@@ -185,12 +166,8 @@ class BrokenKeyring(MemoryKeyring):
 
 
 @pytest.fixture
-def memory_keyring():
-    old = keyring.get_keyring()
-    ring = MemoryKeyring()
-    keyring.set_keyring(ring)
-    yield ring
-    keyring.set_keyring(old)
+def memory_keyring(isolated):
+    return isolated
 
 
 def test_api_key_lives_only_in_the_keychain(memory_keyring, tmp_path):
