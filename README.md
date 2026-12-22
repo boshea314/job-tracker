@@ -9,6 +9,10 @@ Download the build for your system from the repository's Releases page (Windows 
 Linux), unzip it, and run `JobTracker`. The Windows build isn't code-signed yet, so the first
 time Windows warns about an unknown publisher: choose "More info", then "Run anyway".
 
+On Linux, Qt needs one system library that many desktops don't include. If the app says
+"xcb-cursor0 or libxcb-cursor0 is needed", install it (Ubuntu, Mint, Debian):
+`sudo apt install libxcb-cursor0`
+
 On first run the app asks where your database is:
 - **A file on this computer**: pick a new or existing file. A new one gets its tables created.
 - **A PostgreSQL server**: host, port, database, user and password. Tick "Remember" to keep the
