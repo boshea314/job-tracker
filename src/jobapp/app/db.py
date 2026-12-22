@@ -3,7 +3,7 @@
 import streamlit as st
 from sqlalchemy.engine import Engine
 
-from jobapp.models import get_engine
+from jobapp.db import get_engine
 
 
 @st.cache_resource

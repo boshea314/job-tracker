@@ -12,7 +12,8 @@ from jobapp import stats
 from jobapp.boards import board, role_family
 from jobapp.constants import RESPONSE_STATUSES, TRACKER_HEADER
 from jobapp.importer import import_tracker
-from jobapp.models import Application, StatusHistory, get_engine
+from jobapp.db import get_engine
+from jobapp.models import Application, StatusHistory
 from jobapp.quality import match_key, shared_links
 from jobapp.tracker import (add_application, find_duplicates, load_frame, save_grid_edits,
                             update_application)
@@ -201,17 +202,6 @@ def test_edited_row_missing_from_sheet_stays_visible(engine, tmp_path):
     assert r.missing == 0
     with Session(engine) as s:
         assert "Beta" in set(load_frame(s)["company"])
-
-
-def test_new_column_is_added_to_an_old_database(tmp_path):
-    from sqlalchemy import create_engine, inspect, text
-    url = f"sqlite:///{(tmp_path / 'old.db').as_posix()}"
-    old = create_engine(url)
-    with old.begin() as c:
-        c.execute(text("CREATE TABLE applications (id INTEGER PRIMARY KEY, company TEXT)"))
-        c.execute(text("INSERT INTO applications (id, company) VALUES (1, 'x')"))
-    e = get_engine(url)
-    assert "edited_in_app" in {c["name"] for c in inspect(e).get_columns("applications")}
 
 
 @pytest.mark.parametrize("link,name", [

@@ -21,7 +21,8 @@ from sqlalchemy.orm import Session
 
 from .constants import QUEUE_STATUSES, TRACKER_HEADER
 from .links import clean_link, job_key
-from .models import Application, QueueItem, Setting, StatusHistory, get_engine, now
+from .db import get_engine
+from .models import Application, QueueItem, Setting, StatusHistory, now
 from .quality import match_key, problems, salary_period
 
 

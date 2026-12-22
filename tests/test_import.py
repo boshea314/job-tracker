@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from jobapp.constants import TRACKER_HEADER
 from jobapp.importer import import_queue, import_tracker, retire_sheet
 from jobapp.links import clean_link, job_key
-from jobapp.models import Application, StatusHistory, get_engine
+from jobapp.db import get_engine
+from jobapp.models import Application, StatusHistory
 
 A = ["Acme", "Submitted - Pending Response", "Data Analyst", "$100,000.00", "$120,000.00",
      "4/26/2026", "https://job-boards.greenhouse.io/acme/jobs/1234567?gh_src=x", "N/A", ""]

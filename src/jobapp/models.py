@@ -1,16 +1,10 @@
 """Database schema. Mirrors the Google Sheet, with typed extras beside each raw column."""
 
-import os
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 
-from sqlalchemy import (DDL, ForeignKey, Numeric, String, Text, create_engine, event, false,
-                        inspect, text)
-from sqlalchemy.engine import Engine
+from sqlalchemy import ForeignKey, Numeric, String, Text, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "jobapp.db"
 
 
 def now() -> datetime:
@@ -120,40 +114,35 @@ class FormRun(Base):
     started_at: Mapped[datetime] = mapped_column(default=now)
 
 
-# Same columns, names and order as the sheet's "Tracking Template" tab.
-_VIEW_SQL = """
-CREATE VIEW tracking_template AS
-SELECT company AS "Column 1", status AS "Application Status", role AS "Role",
-       low_salary AS "Low Salary", high_salary AS "High Salary",
-       date_submitted AS "Date Submitted", link AS "Link to Job Req",
-       rejection_reason AS "Rejection Reason", notes AS "Notes/Contact"
-FROM applications WHERE NOT missing_from_sheet
-"""
-# Runs only when the applications table is first created.
-event.listen(Application.__table__, "after_create", DDL(_VIEW_SQL))
+class Profile(Base):
+    """The user's own details for forms and letters. One row; `data` is JSON."""
+    __tablename__ = "profile"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
 
 
-def get_engine(url: str | None = None) -> Engine:
-    url = url or os.environ.get("DATABASE_URL")
-    if not url:
-        DEFAULT_DB.parent.mkdir(parents=True, exist_ok=True)
-        url = f"sqlite:///{DEFAULT_DB.as_posix()}"
-    engine = create_engine(url)
-    Base.metadata.create_all(engine)
-    _add_new_columns(engine)
-    return engine
+class FactRow(Base):
+    """One fact letters may use. Same fields as examples/facts.yaml."""
+    __tablename__ = "facts"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    position: Mapped[int] = mapped_column(default=0)
+    kind: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(Text)  # "where" in the YAML
+    text: Mapped[str] = mapped_column(Text)
+    numbers: Mapped[str] = mapped_column(Text, default="[]")  # JSON list
+    only_for: Mapped[str | None] = mapped_column(String(40))
+    note: Mapped[str | None] = mapped_column(Text)
+    question: Mapped[str | None] = mapped_column(Text)
 
 
-def _add_new_columns(engine: Engine) -> None:
-    """Add columns introduced after a database was created. Only for columns with a default."""
-    inspector = inspect(engine)
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-            have = {c["name"] for c in inspector.get_columns(table.name)}
-            for col in table.columns:
-                if col.name in have or col.server_default is None:
-                    continue
-                kind = col.type.compile(dialect=engine.dialect)
-                default = col.server_default.arg.compile(dialect=engine.dialect)
-                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {kind} '
-                                  f'NOT NULL DEFAULT {default}'))
+class StockSentence(Base):
+    """A sentence already used in a letter; new letters must not repeat it."""
+    __tablename__ = "stock_sentences"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+
+
+# The view `tracking_template` (the sheet's columns, names and order) is created by the
+# baseline migration, not by SQLAlchemy.
