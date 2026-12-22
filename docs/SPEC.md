@@ -1,15 +1,18 @@
-# Spec: job application app
+# Spec: Job Tracker
 
 ## Goal
-One app on the user's Linux laptop and Windows PC that replaces their Google Sheet as the daily view, fills applications for review, writes cover letters under their rules, and keeps everything in a SQL database. The database is the only record; the sheet is imported and then retired.
+A desktop app (Windows `.exe` and Linux) that anyone can point at their own database. It replaces a Google Sheet as the daily view, fills applications for review, writes cover letters under the user's rules, and keeps everything in SQL. The database is the only record; a sheet is imported once and then retired.
+
+Every user's database has the same tables (the owner's layout). The app creates them in an empty database, upgrades its own older versions, and refuses any other database without changing it.
 
 ## Stack
 | Part | Choice | Why |
 |---|---|---|
-| UI | Streamlit, opened in the browser at localhost | Python only, same on both systems, editable grid built in |
-| Database | SQLAlchemy. SQLite file to start; hosted PostgreSQL to share between machines | One `DATABASE_URL` setting switches between them |
+| UI | PySide6 (Qt) desktop window, packaged with PyInstaller | Native app on both systems; editable grid with colored dropdowns |
+| Database | SQLAlchemy and Alembic. Each user picks a SQLite file or a PostgreSQL database at first run | Same tables everywhere; versioned upgrades |
+| Secrets | `keyring`: Windows Credential Manager, Secret Service on Linux | The user's own DB password and Claude API key, never in files |
 | Form filling | Playwright driving installed Chrome with its own saved profile | Works on both systems; sign-ins persist after the user logs in once |
-| Writing | Claude Code CLI (`claude -p`) behind a small `Writer` interface | Uses his Claude login; an API-key version can be swapped in |
+| Writing | `Writer` interface: the user's own Claude API key, or Claude Code (`claude -p`) if installed | No key ships with the app; without one, letters are off |
 | PDF | ReportLab, real text, single column | ATS can read it |
 
 Notes for the build:
@@ -31,8 +34,8 @@ Until the final import, the importer can be re-run: it updates changed rows, rec
 ### 1. Database and import: built
 Tests pass and real data loads. Verify on the user's machine, then `git init` and commit.
 
-### 2. Dashboard: built, user to try
-`src/jobapp/app/` (pages), `tracker.py`, `stats.py`, `boards.py`, `quality.py`, `colors.py`. Streamlit colors only read-only cells, so each dropdown has a color swatch beside it and the 35-day shading is on the Days column. The highlight means 35+ days with no response (the user's rule), not the sheet's date-only formula. Trial imports keep rows edited or added in the app.
+### 2. Dashboard: built (Streamlit, replaced by 2b)
+ `tracker.py`, `stats.py`, `boards.py`, `quality.py`, `colors.py`. Streamlit colors only read-only cells, so each dropdown has a color swatch beside it and the 35-day shading is on the Days column. The highlight means 35+ days with no response (the user's rule), not the sheet's date-only formula. Trial imports keep rows edited or added in the app.
 
 **Tracker page**
 - Editable grid in the sheet's column order, with status and rejection-reason dropdowns using the sheet's colors.
@@ -57,6 +60,19 @@ Done when: an edit in the grid survives a restart, and tile totals match the imp
 2. The user has Claude point the overnight task at those files, in the chat project where it was set up.
 3. Export fresh CSVs, run the importer with `--final`, and compare counts. Do steps 2 and 3 on the same day, before the 2:59 AM run.
 4. Keep the sheet untouched as an archive.
+
+### 2b. Desktop app for any user
+Replaces the Streamlit pages with a PySide6 window and makes the app usable by anyone with their own database.
+
+1. **Database setup** (`schema.py`, `migrations/`): Alembic revisions. Empty database: create the tables. This app's tables from before 2b (no version recorded): check they match, record the baseline, then upgrade. Older version: upgrade, copying a SQLite file first as a backup. Newer version, or any other tables: refuse and change nothing.
+2. **Connection** (`config.py`, `secrets.py`): first-run window for a SQLite file or PostgreSQL (host, port, database, user, password). "Test connection" must pass before "Connect". Settings without the password are saved in the user's config folder; the password goes to the keychain only if the user ticks "Remember". `DATABASE_URL` still overrides, for development and tests. An existing `data/jobapp.db` from before 2b is offered on first run and moved into the app's data folder.
+3. **Per-user data in the database**: `profile`, `facts` and `stock_sentences` tables, so they travel with the database. Settings has editors for each, plus "Import from file" for the old YAML files.
+4. **Claude API key**: entered by each user in Settings, saved to the keychain, never shown again, never written anywhere else. Letters stay off without a key or an installed Claude Code.
+5. **Windows**: Tracker (grid, colored dropdowns, filters, Add job with duplicate check), Insights (same content as milestone 2), Import CSV (any CSV laid out like the Tracking Template; blank template provided; "last import" with confirmation), Settings. Letters and Forms are shown but disabled until milestones 3 and 4.
+6. **Builds**: `packaging/jobtracker.spec`; GitHub Actions builds the Windows `.exe` and the Linux app on every PR and on version tags. Unsigned for now: Windows shows "unknown publisher" on first run.
+7. Streamlit removed.
+
+Done when: the Windows and Linux builds open, connect to a new SQLite file and to PostgreSQL, import a CSV, keep an edit after restart, show tile totals that match the import, and refuse a database with other tables without changing it.
 
 ### 3. Cover letters
 Sources: two handoffs from the user, kept in `personal/` (gitignored): `cover-letter-parser.md` (chooses the stories, 13 real runs) and `cover-letter-editor.md` (writes and checks the letter, 12 real letters).

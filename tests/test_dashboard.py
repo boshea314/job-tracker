@@ -12,10 +12,10 @@ from jobapp import stats
 from jobapp.boards import board, role_family
 from jobapp.constants import RESPONSE_STATUSES, TRACKER_HEADER
 from jobapp.importer import import_tracker
-from jobapp.models import Application, StatusHistory, get_engine
+from jobapp.db import get_engine
+from jobapp.models import Application, StatusHistory
 from jobapp.quality import match_key, shared_links
-from jobapp.tracker import (add_application, find_duplicates, load_frame, save_grid_edits,
-                            update_application)
+from jobapp.tracker import add_application, find_duplicates, load_frame, update_application
 
 TODAY = date(2026, 12, 22)
 LINK = "https://job-boards.greenhouse.io/acme/jobs/1234567"
@@ -203,17 +203,6 @@ def test_edited_row_missing_from_sheet_stays_visible(engine, tmp_path):
         assert "Beta" in set(load_frame(s)["company"])
 
 
-def test_new_column_is_added_to_an_old_database(tmp_path):
-    from sqlalchemy import create_engine, inspect, text
-    url = f"sqlite:///{(tmp_path / 'old.db').as_posix()}"
-    old = create_engine(url)
-    with old.begin() as c:
-        c.execute(text("CREATE TABLE applications (id INTEGER PRIMARY KEY, company TEXT)"))
-        c.execute(text("INSERT INTO applications (id, company) VALUES (1, 'x')"))
-    e = get_engine(url)
-    assert "edited_in_app" in {c["name"] for c in inspect(e).get_columns("applications")}
-
-
 @pytest.mark.parametrize("link,name", [
     ("https://job-boards.greenhouse.io/a/jobs/123456", "Greenhouse"),
     ("https://acme.com/careers?gh_jid=123456", "Greenhouse"),
@@ -258,19 +247,38 @@ def test_shared_links_are_listed_not_merged():
     assert 5 not in found and 6 not in found  # two roles sharing one link is normal
 
 
-def test_grid_edits_in_streamlit_shape_are_saved(engine):
-    """Values as st.data_editor sends them: ISO date strings, floats, None for a cleared cell."""
-    from functools import partial
+def test_filters(engine):
+    from jobapp.tracker import Filters, filter_frame
     with Session(engine) as s:
-        ids = [int(i) for i in load_frame(s)["id"]]
-        names = list(load_frame(s)["company"])
-    pos = names.index("Beta")
-    edits = {pos: {"date_submitted": "2026-12-20", "high_salary": None, "rejection_reason": None,
-                   "salary_period": "year"},
-             names.index("Acme"): {"status": "Not a status"}}
-    saved, errors = save_grid_edits(partial(Session, engine), ids, edits)
-    assert saved == 1 and len(errors) == 1 and "Not a status" in errors[0]
+        df = load_frame(s)
+    names = lambda f: sorted(filter_frame(df, f)["company"])
+    assert names(Filters()) == sorted(r[0] for r in ROWS)
+    assert names(Filters(statuses={"Ghosted", "Interviewing"})) == ["Beta", "Echo"]
+    assert names(Filters(search="ACM")) == ["Acme"]
+    assert names(Filters(boards={"Greenhouse"})) == ["Acme"]
+    assert names(Filters(date_from=TODAY - timedelta(days=5))) == ["Acme", "Golf"]
+    assert names(Filters(pay="none")) == []
+    assert names(Filters(pay="year", salary_min=121000)) == []
+    assert len(names(Filters(pay="year", salary_min=110000, salary_max=110000))) == len(ROWS)
+
+
+def test_dates_accept_the_sheets_format(engine):
+    acme = app_id(engine, "Acme")
+    with Session(engine) as s, s.begin():
+        update_application(s, acme, {"date_submitted": "12/01/2026"})
     with Session(engine) as s:
-        beta = s.get(Application, ids[pos])
-        assert (beta.date_submitted, beta.high_salary, beta.rejection_reason) == (
-            date(2026, 12, 20), None, None)
+        assert s.get(Application, acme).date_submitted == date(2026, 12, 1)
+    with pytest.raises(ValueError, match="MM/DD/YYYY"), Session(engine) as s:
+        update_application(s, acme, {"date_submitted": "soon"})
+
+
+def test_connection_check_reports_without_changing(tmp_path):
+    from jobapp.config import ConnectionSettings
+    from jobapp.connection import test_connection
+    s = ConnectionSettings(sqlite_path=str(tmp_path / "new.db"))
+    r = test_connection(s)
+    assert r.ok and "empty" in r.message
+    pg = ConnectionSettings(kind="postgresql", host="127.0.0.1", port=1, database="x",
+                            username="u")
+    r = test_connection(pg, "s3cret-pw")
+    assert not r.ok and "s3cret-pw" not in r.message

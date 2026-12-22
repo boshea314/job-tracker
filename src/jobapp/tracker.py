@@ -1,7 +1,8 @@
 """Read and change applications for the Tracker page. Every write goes through here."""
 
 from dataclasses import dataclass
-from datetime import date
+from dataclasses import field as dc_field
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -35,7 +36,19 @@ def load_frame(session: Session, include_missing: bool = False) -> pd.DataFrame:
                                          Application.id.desc())
     if not include_missing:
         query = query.where(Application.missing_from_sheet.is_(False))
-    rows = [{
+    df = pd.DataFrame([row_dict(a) for a in session.scalars(query)], columns=FRAME_COLUMNS)
+    for col in ("low_salary", "high_salary"):
+        df[col] = df[col].map(lambda v: float(v) if v is not None else None).astype("float64")
+    return df
+
+
+FRAME_COLUMNS = ["id", *SHEET_COLUMNS, "salary_period", "board", "family", "sheet_row",
+                 "job_key", "missing_from_sheet"]
+
+
+def row_dict(a: Application) -> dict[str, Any]:
+    """One application as a frame row: stored fields plus the computed board and family."""
+    return {
         "id": a.id,
         **{f: getattr(a, f) for f in SHEET_COLUMNS},
         "salary_period": a.salary_period,
@@ -44,12 +57,49 @@ def load_frame(session: Session, include_missing: bool = False) -> pd.DataFrame:
         "sheet_row": a.sheet_row,
         "job_key": a.job_key,
         "missing_from_sheet": a.missing_from_sheet,
-    } for a in session.scalars(query)]
-    df = pd.DataFrame(rows, columns=["id", *SHEET_COLUMNS, "salary_period", "board", "family",
-                                     "sheet_row", "job_key", "missing_from_sheet"])
-    for col in ("low_salary", "high_salary"):
-        df[col] = df[col].map(lambda v: float(v) if v is not None else None).astype("float64")
-    return df
+    }
+
+
+@dataclass
+class Filters:
+    """What the Tracker shows. Empty sets and None mean "don't filter on this"."""
+    statuses: set[str] = dc_field(default_factory=set)
+    date_from: date | None = None
+    date_to: date | None = None
+    search: str = ""
+    boards: set[str] = dc_field(default_factory=set)
+    pay: str = "all"  # "all", "year", "hour" or "none"
+    salary_min: float | None = None
+    salary_max: float | None = None
+
+
+def filter_frame(df: pd.DataFrame, f: Filters) -> pd.DataFrame:
+    out = df
+    if f.statuses:
+        out = out[out["status"].isin(f.statuses)]
+    if f.date_from or f.date_to:
+        lo, hi = f.date_from or date.min, f.date_to or date.max
+        out = out[out["date_submitted"].map(lambda d: d is not None and not pd.isna(d)
+                                            and lo <= d <= hi)]
+    if f.search.strip():
+        s = f.search.strip().lower()
+        hit = (out["company"].fillna("").str.lower().str.contains(s, regex=False)
+               | out["role"].fillna("").str.lower().str.contains(s, regex=False))
+        out = out[hit]
+    if f.boards:
+        out = out[out["board"].isin(f.boards)]
+    if f.pay == "none":
+        out = out[out["salary_period"].isna()]
+    elif f.pay in ("year", "hour"):
+        out = out[out["salary_period"] == f.pay]
+        top = out[["low_salary", "high_salary"]].max(axis=1)
+        bottom = out[["low_salary", "high_salary"]].min(axis=1)
+        if f.salary_min is not None:
+            out = out[top >= f.salary_min]
+            bottom = bottom[out.index]
+        if f.salary_max is not None:
+            out = out[bottom <= f.salary_max]
+    return out
 
 
 def _blank(value: Any) -> bool:
@@ -74,7 +124,13 @@ def _date(value: Any) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    return date.fromisoformat(str(value)[:10])
+    text = str(value).strip()
+    try:
+        if "/" in text:  # the sheet's MM/DD/YYYY
+            return datetime.strptime(text, "%m/%d/%Y").date()
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a date; use MM/DD/YYYY") from None
 
 
 def _clean(field: str, value: Any) -> Any:
@@ -164,20 +220,3 @@ def add_application(session: Session, **values: Any) -> Application:
     session.flush()
     session.add(StatusHistory(application_id=app.id, new_status=app.status))
     return app
-
-
-def save_grid_edits(session_factory, ids: list[int], edited_rows: dict) -> tuple[int, list[str]]:
-    """Save the grid's `edited_rows` ({row position: {field: value}}), one row at a time.
-
-    A bad value in one row is reported and skipped; the other rows still save.
-    """
-    saved, errors = 0, []
-    for pos, changes in edited_rows.items():
-        app_id = ids[int(pos)]
-        try:
-            with session_factory() as s, s.begin():
-                update_application(s, app_id, changes)
-            saved += 1
-        except ValueError as e:
-            errors.append(f"row {int(pos) + 1}: {e}")
-    return saved, errors

@@ -1,26 +1,34 @@
 [project]
 name = "jobapp"
 version = "0.1.0"
-description = "Personal job application tracker, form filler and cover letter editor"
+description = "Desktop job application tracker, form filler and cover letter editor"
 requires-python = ">=3.12"
 dependencies = [
     "sqlalchemy>=2.0",
     "pyyaml>=6",
     "reportlab>=4",
     "tzdata; sys_platform == 'win32'",
-    "streamlit>=1.69.0",
     "pandas>=3.1.2",
+    "pyside6>=6.12.1",
+    "alembic>=1.20.1",
+    "keyring>=25.7.0",
+    "platformdirs>=4.16.0",
+    "psycopg[binary]>=3.2",
 ]
 
-[project.optional-dependencies]
-postgres = ["psycopg[binary]>=3.2"]
-
 [project.scripts]
-jobapp = "jobapp.app.launch:main"
 jobapp-import = "jobapp.importer:main"
 
+[project.gui-scripts]
+jobapp = "jobapp.desktop.app:main"
+
 [dependency-groups]
-dev = ["pytest>=8", "pypdf>=5"]
+dev = [
+    "pytest>=8",
+    "pypdf>=5",
+    "pytest-qt>=4.5.0",
+    "pyinstaller>=6.22.3",
+]
 
 [build-system]
 requires = ["hatchling"]
