@@ -1,7 +1,7 @@
 [project]
 name = "jobapp"
 version = "0.1.0"
-description = "Personal job application tracker, form filler and cover letter editor"
+description = "Desktop job application tracker, form filler and cover letter editor"
 requires-python = ">=3.12"
 dependencies = [
     "sqlalchemy>=2.0",
@@ -14,10 +14,8 @@ dependencies = [
     "alembic>=1.20.1",
     "keyring>=25.7.0",
     "platformdirs>=4.16.0",
+    "psycopg[binary]>=3.2",
 ]
-
-[project.optional-dependencies]
-postgres = ["psycopg[binary]>=3.2"]
 
 [project.scripts]
 jobapp = "jobapp.app.launch:main"

@@ -264,3 +264,40 @@ def test_grid_edits_in_streamlit_shape_are_saved(engine):
         beta = s.get(Application, ids[pos])
         assert (beta.date_submitted, beta.high_salary, beta.rejection_reason) == (
             date(2026, 12, 20), None, None)
+
+
+def test_filters(engine):
+    from jobapp.tracker import Filters, filter_frame
+    with Session(engine) as s:
+        df = load_frame(s)
+    names = lambda f: sorted(filter_frame(df, f)["company"])
+    assert names(Filters()) == sorted(r[0] for r in ROWS)
+    assert names(Filters(statuses={"Ghosted", "Interviewing"})) == ["Beta", "Echo"]
+    assert names(Filters(search="ACM")) == ["Acme"]
+    assert names(Filters(boards={"Greenhouse"})) == ["Acme"]
+    assert names(Filters(date_from=TODAY - timedelta(days=5))) == ["Acme", "Golf"]
+    assert names(Filters(pay="none")) == []
+    assert names(Filters(pay="year", salary_min=121000)) == []
+    assert len(names(Filters(pay="year", salary_min=110000, salary_max=110000))) == len(ROWS)
+
+
+def test_dates_accept_the_sheets_format(engine):
+    acme = app_id(engine, "Acme")
+    with Session(engine) as s, s.begin():
+        update_application(s, acme, {"date_submitted": "12/01/2026"})
+    with Session(engine) as s:
+        assert s.get(Application, acme).date_submitted == date(2026, 12, 1)
+    with pytest.raises(ValueError, match="MM/DD/YYYY"), Session(engine) as s:
+        update_application(s, acme, {"date_submitted": "soon"})
+
+
+def test_connection_check_reports_without_changing(tmp_path):
+    from jobapp.config import ConnectionSettings
+    from jobapp.connection import test_connection
+    s = ConnectionSettings(sqlite_path=str(tmp_path / "new.db"))
+    r = test_connection(s)
+    assert r.ok and "empty" in r.message
+    pg = ConnectionSettings(kind="postgresql", host="127.0.0.1", port=1, database="x",
+                            username="u")
+    r = test_connection(pg, "s3cret-pw")
+    assert not r.ok and "s3cret-pw" not in r.message
