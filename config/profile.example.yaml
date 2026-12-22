@@ -1,0 +1,15 @@
+# Copy to profile.local.yaml and fill in. The local file is gitignored.
+name: {first: "", last: ""}
+email: ""
+phone: ""
+linkedin: ""
+city: ""
+mailing_address: {street: "", city: "", state: "", zip: ""}
+current: {company: "", title: ""}
+education: []
+work_authorized_us: null
+needs_sponsorship: null
+notice: ""
+relocate: null
+resume_path: {linux: "", windows: ""}
+self_identification: {}

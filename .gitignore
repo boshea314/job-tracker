@@ -1,0 +1,10 @@
+config/profile.local.yaml
+personal/
+data/
+*.db
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+chrome-profile/
+.claude/settings.local.json

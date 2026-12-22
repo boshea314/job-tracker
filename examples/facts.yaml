@@ -1,0 +1,48 @@
+# EXAMPLE ONLY: a made-up person at a made-up company, for tests and for anyone trying the app.
+# Your real facts go in personal/facts.yaml (gitignored), in the same format.
+#
+# status: ok      usable as written
+#         confirm the user must answer `question` first; the writer never sees it
+# kind:   proof   one of the user's headline proof points (preferred for the two stories)
+#         support other resume or stated facts (usable when they fit the job better)
+# `text` is source wording. Letters must reword it, never copy it.
+
+- id: prospecting
+  kind: proof
+  status: ok
+  where: Northwind Media, Product Analyst
+  text: Built a lead-scoring tool combining CRM and market data, raising sales outreach efficiency by 27%
+  numbers: ["27%"]
+- id: predictive_reports
+  kind: proof
+  status: ok
+  where: Northwind Media, Business Analyst
+  text: Built forecast reports that let account teams spot underperforming campaigns 40% faster
+  numbers: ["40%"]
+- id: scheduling_app
+  kind: proof
+  status: ok
+  where: Northwind Media, Product Analyst
+  text: Led a scheduling web app with the engineering team that replaced a manual spreadsheet process
+- id: kpi_definitions
+  kind: proof
+  status: ok
+  where: Northwind Media, Business Analyst
+  text: Owned KPI definitions and documentation for the main sales dashboards
+- id: name_matching
+  kind: support
+  status: ok
+  where: Northwind Media, Product Analyst
+  text: Matched company names across two customer databases using fuzzy matching
+- id: clinic
+  kind: support
+  status: ok
+  only_for: healthcare
+  where: Community clinic, front desk
+  text: Handled patient scheduling and records at a community clinic
+- id: pacing
+  kind: support
+  status: confirm
+  where: Northwind Media
+  text: Automated a weekly budget pacing check, two weeks faster
+  question: Is the "two weeks" figure right?

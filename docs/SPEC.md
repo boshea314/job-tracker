@@ -1,0 +1,125 @@
+# Spec: job application app
+
+## Goal
+One app on the user's Linux laptop and Windows PC that replaces their Google Sheet as the daily view, fills applications for review, writes cover letters under their rules, and keeps everything in a SQL database. The database is the only record; the sheet is imported and then retired.
+
+## Stack
+| Part | Choice | Why |
+|---|---|---|
+| UI | Streamlit, opened in the browser at localhost | Python only, same on both systems, editable grid built in |
+| Database | SQLAlchemy. SQLite file to start; hosted PostgreSQL to share between machines | One `DATABASE_URL` setting switches between them |
+| Form filling | Playwright driving installed Chrome with its own saved profile | Works on both systems; sign-ins persist after the user logs in once |
+| Writing | Claude Code CLI (`claude -p`) behind a small `Writer` interface | Uses his Claude login; an API-key version can be swapped in |
+| PDF | ReportLab, real text, single column | ATS can read it |
+
+Notes for the build:
+- Chrome refuses automation on its default profile. Use a separate profile folder in the app's data directory.
+- Call `claude -p` with `--output-format json --json-schema ...`, pass the prompt on stdin (avoids Windows quoting and length problems), and allow no tools. Do **not** pass `--bare`: it ignores the subscription login. Check `is_error` and that `structured_output` exists. Docs: https://code.claude.com/docs/en/headless
+- Two machines with two SQLite files will drift apart. Don't sync a `.db` file through a cloud folder; it can corrupt. Move to PostgreSQL before using both machines daily.
+
+## Data model (built, see `src/jobapp/models.py`)
+- `applications`: the nine Tracking Template columns, plus typed salary/date fields, salary period, cleaned link and job key.
+- `overnight_queue`: the seven Overnight Queue columns, plus cleaned link and job key.
+- `status_history`: a row each time a status changes. The sheet has no history, so this starts at first import.
+- `positionings`, `cover_letters`, `form_runs`: ready for milestones 3 and 4.
+- View `tracking_template`: returns the sheet's columns, names and order.
+
+Until the final import, the importer can be re-run: it updates changed rows, records status changes, and flags rows that left the sheet instead of deleting them.
+
+## Milestones
+
+### 1. Database and import: built
+Tests pass and real data loads. Verify on the user's machine, then `git init` and commit.
+
+### 2. Dashboard: built, user to try
+`src/jobapp/app/` (pages), `tracker.py`, `stats.py`, `boards.py`, `quality.py`, `colors.py`. Streamlit colors only read-only cells, so each dropdown has a color swatch beside it and the 35-day shading is on the Days column. The highlight means 35+ days with no response (the user's rule), not the sheet's date-only formula. Trial imports keep rows edited or added in the app.
+
+**Tracker page**
+- Editable grid in the sheet's column order, with status and rejection-reason dropdowns using the sheet's colors.
+- Filters: status, date range, company/role search, job board, salary, hourly vs yearly.
+- Highlight applications 35+ days old (the sheet's existing rule).
+- "Add job" from a link, with a duplicate check by job key, then by company + role.
+
+**Insights page**
+- Tiles: total applied, last 7 days, response rate, interviews, awaiting reply.
+- Applications per week.
+- Outcomes by status, and interview rate by job board and by role family. Show the count beside every rate; with few interviews so far, most rates rest on small numbers.
+- Age of pending applications in buckets, with a follow-up list.
+- Salary ranges by role family. Yearly and hourly never share an axis.
+- Data-quality list: import warnings to fix.
+
+"Response" means Rejected, Interviewing, or either Offer status. Ghosted and Submitted - Pending Response are not responses.
+
+Done when: an edit in the grid survives a restart, and tile totals match the imported counts.
+
+**Switching from the sheet**, once the user is happy with the tracker page:
+1. Build a file bridge for the overnight task, which can reach folders on the laptop but not the database. The app exports a CSV of all known jobs for its duplicate check, and reads new jobs from an inbox folder.
+2. The user has Claude point the overnight task at those files, in the chat project where it was set up.
+3. Export fresh CSVs, run the importer with `--final`, and compare counts. Do steps 2 and 3 on the same day, before the 2:59 AM run.
+4. Keep the sheet untouched as an archive.
+
+### 3. Cover letters
+Sources: two handoffs from the user, kept in `personal/` (gitignored): `cover-letter-parser.md` (chooses the stories, 13 real runs) and `cover-letter-editor.md` (writes and checks the letter, 12 real letters).
+
+Flow: posting -> **angle** -> **letter** -> checks -> review -> PDF.
+
+**Built and tested** in `src/jobapp/letters/`:
+- `facts.py`: loads `personal/facts.yaml` (made-up examples in `examples/`), hides unconfirmed facts, and shows clinic or warehouse work only to matching jobs.
+- `angle.py`: reads, writes and checks the angle format. Angles made in Claude can be pasted in.
+- `check.py`: the letter checks.
+- `pdf.py`: the PDF, with names that are safe on Windows.
+- `prompts/`: both prompts, adapted from the handoffs. **Not run against real postings yet.**
+
+**To build**
+1. **Writer.** Call `claude -p` once for the angle and once for the letter, each with a JSON schema matching its prompt's output. Run the checks after each. On a failure, send the failures back once, then show the result with its problems.
+2. **USED sentences.** Pass `stock_sentences()` plus every sentence of saved letters, to both the prompt and the check.
+3. **Angle screen.** Edit any cell, change the Story picks, and type in MY CORRECTIONS. Any change offers "Rewrite letter".
+4. **Letter screen.** Posting beside the letter, checks updating while the user types, the confirm list, questions with answer boxes, and "Revise with this note". Save every version.
+5. **Answers are kept.** An answer to a question can be added to `facts.yaml` with one click, after the user sees the exact wording.
+6. **Approve** makes the PDF.
+
+**When a form asks for a cover letter** (milestone 4), run straight through without stopping at the angle. The user left corrections empty on every run so far, and reviews before submitting anyway. The result is always marked "Draft: review". If the letter needs a detail or fails a check, leave the box blank and mark the job "Needs you", with the draft saved in the app.
+
+**Decisions made where the two handoffs or the project rules differed**
+| Question | Decision |
+|---|---|
+| 6-8 requirements or 3-4 themes | 3-4 themes. The same call also returns contact, key terms and job type. |
+| "About three paragraphs" or "four max" | Up to four, 250-350 words. |
+| Only the six proof points, or other facts the user stated | Both. Proof points are preferred when they fit equally well. Some other stories were already in use. |
+| Under 250 words | Ask for a detail. The handoff's checker failed short letters, which is what led to padding. |
+| Any approved number anywhere | A number must belong to a story in that letter. |
+| Healthcare company, non-clinical role | Counts as healthcare, so the clinic fact is available. It isn't required. |
+
+Done when: five real postings of different kinds, including one healthcare and one operations role, give letters that pass every check and share no sentences.
+
+### 4. Form filling
+- Start with Greenhouse, Lever and Ashby. They cover most of the overnight queue and have consistent forms.
+- One adapter per site: find fields, map them to profile answers, fill, read back to confirm.
+- Other sites: a generic adapter fills only fields it recognizes with confidence.
+- **Cover letter found** (text box, or a file upload labelled as one): run milestone 3, fill the box or attach the PDF, mark it "Draft: review". This is the new behavior; the current overnight task leaves these blank.
+- "Why this company" and similar questions stay blank and flagged.
+- Review screen: every field with its value and source, blanks, flags. Leave the Chrome window open.
+- "I submitted this" creates the tracker row and links the letter used.
+- Save fixtures of each site's form HTML and test against those, not live postings.
+
+Done when: a job from each of the three sites fills correctly on both machines and nothing can submit.
+
+### 5. Take over from the overnight task
+- The app runs the search, duplicate check and filling itself, on the same rules.
+- Turn the overnight task off once the app has done a week of runs without missing jobs or filling duplicates.
+
+### 6. Both machines
+- Move to PostgreSQL, copy the data, confirm row counts match.
+- Until then, use the app on the laptop only.
+- One-step launchers: `.desktop` on Linux, `.bat` on Windows.
+
+## Decisions for the user
+1. **Sharing data** (before 6): hosted PostgreSQL is recommended. It puts application history with a hosting company. The alternative is one machine hosting for the other, which only works while that machine is on.
+2. **Greeting**: the saved letters use "Hello Hiring Manager,"; the newer ones use "Dear <Company> Hiring Team,". Set to the newer one for now.
+3. **Open questions in `personal/facts.yaml`**: each has a `question`.
+4. **Desired salary**: current rule is 75% of the way up the posted range, rounded to $1,000. Keep it?
+
+## Known data issues at first import
+Run the importer to list them with row numbers; the Insights page's data-quality list shows what is still unfixed. Rows that share a link are kept: they mirror the sheet. Specific rows are noted in `personal/notes.md`.
+
+PostgreSQL support is written through SQLAlchemy but has only been run on SQLite so far.

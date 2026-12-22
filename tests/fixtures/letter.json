@@ -1,0 +1,9 @@
+{
+  "salutation": "Dear Example Health Hiring Team,",
+  "paragraphs": [
+    "Example Health says it needs someone who can find the signal in messy data, and that is the part of analytics I enjoy most. Clinics produce a lot of scattered records, and I like turning that kind of material into numbers that people trust enough to act on.",
+    "At Northwind Media I built a lead-scoring tool that pulled our CRM records together with outside market data. Sales reps had been choosing accounts by instinct. Once they could see a score for each prospect, outreach efficiency rose 27%. Getting there meant cleaning two sources that disagreed with each other, and agreeing with the sales leads on what a good lead looked like before writing any code. The scores also gave managers a shared view of which accounts deserved attention each week, which cut down on arguments about territory.",
+    "Earlier, as a Business Analyst there, I built forecast reports for the account teams. Before them, a weak campaign usually surfaced only at the end of the month. With the forecasts in place, teams caught underperforming campaigns 40% faster and could shift budget while it still mattered. I also wrote short notes beside each report so the numbers meant the same thing to everyone who read them.",
+    "Both projects came down to the same habit: start with the decision someone has to make, then build the smallest reliable tool that helps them make it. I would bring that habit to your clinic data, along with SQL, Python and a steady interest in getting the details right. I would welcome the chance to talk about the role."
+  ]
+}
