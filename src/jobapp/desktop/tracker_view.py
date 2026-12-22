@@ -27,7 +27,11 @@ class TrackerProxy(QSortFilterProxyModel):
         field = FIELDS[left.column()]
         a, b = model.value(left.row(), field), model.value(right.row(), field)
         if a is None or b is None:
-            return a is not None  # blanks sort last
+            # Blanks last in both directions. Qt reverses lessThan for descending order.
+            descending = self.sortOrder() == Qt.SortOrder.DescendingOrder
+            if a is None and b is None:
+                return False
+            return (a is None) == descending
         if isinstance(a, str):
             return a.lower() < str(b).lower()
         return a < b

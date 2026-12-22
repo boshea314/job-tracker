@@ -99,6 +99,9 @@ def test_filters_and_sorting(model, qtbot):
     view.table.sortByColumn(FIELDS.index("date_submitted"), Qt.SortOrder.AscendingOrder)
     last = view.proxy.index(view.proxy.rowCount() - 1, FIELDS.index("company")).data()
     assert last == "Hotel"  # no date sorts last
+    view.table.sortByColumn(FIELDS.index("date_submitted"), Qt.SortOrder.DescendingOrder)
+    last = view.proxy.index(view.proxy.rowCount() - 1, FIELDS.index("company")).data()
+    assert last == "Hotel"  # still last when sorted newest first
 
 
 def test_only_web_links_open():

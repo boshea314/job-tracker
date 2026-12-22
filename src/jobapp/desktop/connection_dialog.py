@@ -79,8 +79,10 @@ class ConnectionDialog(QDialog):
         buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Job Tracker keeps your applications in a database you "
-                                "choose. Every Job Tracker database has the same tables."))
+        intro = QLabel("Job Tracker keeps your applications in a database you choose. "
+                       "Every Job Tracker database has the same tables.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
         layout.addWidget(self.use_sqlite)
         layout.addWidget(file_box)
         layout.addWidget(self.use_pg)
