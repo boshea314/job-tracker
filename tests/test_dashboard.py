@@ -15,8 +15,7 @@ from jobapp.importer import import_tracker
 from jobapp.db import get_engine
 from jobapp.models import Application, StatusHistory
 from jobapp.quality import match_key, shared_links
-from jobapp.tracker import (add_application, find_duplicates, load_frame, save_grid_edits,
-                            update_application)
+from jobapp.tracker import add_application, find_duplicates, load_frame, update_application
 
 TODAY = date(2026, 12, 22)
 LINK = "https://job-boards.greenhouse.io/acme/jobs/1234567"
@@ -246,24 +245,6 @@ def test_shared_links_are_listed_not_merged():
     assert "Rowan" in found[1] and "Quill" in found[2]
     assert found[3] == found[4] == "same posting appears more than once"
     assert 5 not in found and 6 not in found  # two roles sharing one link is normal
-
-
-def test_grid_edits_in_streamlit_shape_are_saved(engine):
-    """Values as st.data_editor sends them: ISO date strings, floats, None for a cleared cell."""
-    from functools import partial
-    with Session(engine) as s:
-        ids = [int(i) for i in load_frame(s)["id"]]
-        names = list(load_frame(s)["company"])
-    pos = names.index("Beta")
-    edits = {pos: {"date_submitted": "2026-12-20", "high_salary": None, "rejection_reason": None,
-                   "salary_period": "year"},
-             names.index("Acme"): {"status": "Not a status"}}
-    saved, errors = save_grid_edits(partial(Session, engine), ids, edits)
-    assert saved == 1 and len(errors) == 1 and "Not a status" in errors[0]
-    with Session(engine) as s:
-        beta = s.get(Application, ids[pos])
-        assert (beta.date_submitted, beta.high_salary, beta.rejection_reason) == (
-            date(2026, 12, 20), None, None)
 
 
 def test_filters(engine):

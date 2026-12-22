@@ -1,27 +1,56 @@
-# Job application app
+# Job Tracker
 
-## Start
+A desktop app for tracking job applications. You point it at your own database: a file on your
+computer (SQLite) or a PostgreSQL server. Every Job Tracker database has the same tables, so you
+can move between machines or share one PostgreSQL database between them.
+
+## Install
+Download the build for your system from the repository's Releases page (Windows `.exe` or
+Linux), unzip it, and run `JobTracker`. The Windows build isn't code-signed yet, so the first
+time Windows warns about an unknown publisher: choose "More info", then "Run anyway".
+
+On first run the app asks where your database is:
+- **A file on this computer**: pick a new or existing file. A new one gets its tables created.
+- **A PostgreSQL server**: host, port, database, user and password. Tick "Remember" to keep the
+  password in your system keychain; otherwise you're asked each time.
+
+The app refuses a database that holds other tables, so it can't damage anything else.
+
+## Your data and secrets
+- Your applications, profile, facts and used sentences live in your database.
+- Your database password and your Claude API key are kept only in your system keychain
+  (Windows Credential Manager, or the Secret Service keyring on Linux). They are never written to
+  a file, your database or a log, and no key ships with the app. Cover letters (coming) need
+  your own Claude API key or an installed Claude Code.
+
+## Import from a spreadsheet
+Toolbar > Import CSV. The CSV needs the Tracking Template columns; "Save a blank template"
+gives you one. Re-running an import updates rows, keeps anything you've edited in the app, and
+flags rows that left the sheet. Tick "last import" once you've switched over: after that the
+database is the only record and imports are refused.
+
+## Develop
 1. Install [uv](https://docs.astral.sh/uv/) and Git, then open a terminal in this folder.
-2. `uv sync`, then set up your own files (see "Personal files" below).
-3. `uv run jobapp-import data/tracking_template.csv data/overnight_queue.csv`
-4. `uv run jobapp` opens the dashboard in your browser.
-5. Open this folder in Claude Code and paste the text of `docs/KICKOFF.md`.
+2. `uv sync`
+3. `uv run jobapp` starts the app; `uv run pytest` runs the tests.
+4. `uv run pyinstaller packaging/jobtracker.spec --noconfirm` builds the app into `dist/`.
+   GitHub Actions builds Windows and Linux on every pull request.
 
-To refresh the data before you switch over, open each sheet tab, choose File > Download > CSV, and run step 3 on the new files. For the last import, add `--final`: the database becomes the only record and later imports are refused.
+Set `DATABASE_URL` to skip the connection window while developing, for example
+`sqlite:///scratch.db`.
 
-## Personal files
-This repository is public. Everything personal stays on your machine, gitignored:
+Work on a branch and open a pull request; `main` only changes through reviewed PRs.
+
+## Personal files (owner's machine)
+This repository is public. Anything personal stays gitignored:
 
 | Path | What | Start from |
 |---|---|---|
-| `config/profile.local.yaml` | name, contact details, form answers | `config/profile.example.yaml` |
-| `personal/facts.yaml` | the only facts letters may use | `examples/facts.yaml` (made up) |
+| `config/profile.local.yaml` | name, contact details, form answers (importable in Settings) | `config/profile.example.yaml` |
+| `personal/facts.yaml` | facts letters may use (importable in Settings) | `examples/facts.yaml` (made up) |
 | `personal/stock_sentences.yaml` | sentences already used in letters | `examples/stock_sentences.yaml` |
 | `personal/*.md` | cover letter handoffs and notes | - |
-| `data/` | sheet exports and the SQLite database | - |
+| `data/` | sheet exports | - |
 
-The app never falls back to the examples: without `personal/facts.yaml` it stops and says so.
-Copy these to the Windows PC by hand, and set `resume_path.windows` there.
-
-Tests run on the made-up examples. Tests that check your real handoffs live in
+Tests run on the made-up examples. Tests that check the owner's real handoffs live in
 `tests/test_personal_letters.py` and are skipped when `personal/` isn't there.

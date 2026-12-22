@@ -220,20 +220,3 @@ def add_application(session: Session, **values: Any) -> Application:
     session.flush()
     session.add(StatusHistory(application_id=app.id, new_status=app.status))
     return app
-
-
-def save_grid_edits(session_factory, ids: list[int], edited_rows: dict) -> tuple[int, list[str]]:
-    """Save the grid's `edited_rows` ({row position: {field: value}}), one row at a time.
-
-    A bad value in one row is reported and skipped; the other rows still save.
-    """
-    saved, errors = 0, []
-    for pos, changes in edited_rows.items():
-        app_id = ids[int(pos)]
-        try:
-            with session_factory() as s, s.begin():
-                update_application(s, app_id, changes)
-            saved += 1
-        except ValueError as e:
-            errors.append(f"row {int(pos) + 1}: {e}")
-    return saved, errors

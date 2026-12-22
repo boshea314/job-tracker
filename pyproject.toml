@@ -8,7 +8,6 @@ dependencies = [
     "pyyaml>=6",
     "reportlab>=4",
     "tzdata; sys_platform == 'win32'",
-    "streamlit>=1.69.0",
     "pandas>=3.1.2",
     "pyside6>=6.12.1",
     "alembic>=1.20.1",
