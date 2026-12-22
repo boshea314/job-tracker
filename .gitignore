@@ -8,3 +8,5 @@ __pycache__/
 .pytest_cache/
 chrome-profile/
 .claude/settings.local.json
+build/
+dist/

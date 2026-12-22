@@ -59,7 +59,31 @@ def connect(settings: ConnectionSettings | None, password: str | None = None):
         return engine, settings
 
 
+def self_test() -> int:
+    """Start everything against a throwaway database, then exit. Used to check a build."""
+    import tempfile
+    from pathlib import Path
+
+    from jobapp.schema import MIGRATIONS
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    with tempfile.TemporaryDirectory() as tmp:
+        url = f"sqlite:///{(Path(tmp) / 'selftest.db').as_posix()}"
+        engine, prepared = open_database(url)
+        window = MainWindow(engine, ConnectionSettings(sqlite_path=str(Path(tmp) / "x.db")))
+        window.show()
+        app.processEvents()
+        ok = prepared.action == "created" and MIGRATIONS.is_dir() and window.model.rowCount() == 0
+        window.close()
+        engine.dispose()
+    if sys.stdout is not None:  # a windowed Windows build has no console
+        print("self-test ok" if ok else "self-test FAILED")
+    return 0 if ok else 1
+
+
 def main() -> None:
+    if "--self-test" in sys.argv:
+        sys.exit(self_test())
     app = QApplication(sys.argv)
     app.setApplicationName("Job Tracker")
     settings = config.load()
