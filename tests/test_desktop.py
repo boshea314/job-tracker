@@ -12,7 +12,7 @@ from jobapp.db import get_engine
 from jobapp.importer import import_tracker
 from jobapp.models import Application, StatusHistory
 
-from test_dashboard import ROWS, TODAY, path_for
+from test_dashboard import LINK, ROWS, TODAY, path_for
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_grid_shows_every_row_in_sheet_order(model):
     assert [model.headerData(i, Qt.Orientation.Horizontal) for i in range(9)] == [
         "Company", "Application Status", "Role", "Low Salary", "High Salary", "Date Submitted",
         "Link to Job Req", "Rejection Reason", "Notes/Contact"]
-    assert len(COLUMNS) == 12
+    assert len(COLUMNS) == 11 and "Pay" not in [h for _, h in COLUMNS]
 
 
 def test_status_cells_use_the_sheet_colors(model):
@@ -212,3 +212,116 @@ def test_facts_tab_round_trip(engine, qtbot, monkeypatch):
     tab.save()
     with Session(engine) as s:
         assert len(get_facts(s)) == 7
+
+
+@pytest.fixture
+def view(model, qtbot):
+    from jobapp.desktop.tracker_view import TrackerView
+    v = TrackerView(model)
+    v.resize(1600, 600)
+    qtbot.addWidget(v)
+    v.show()
+    qtbot.waitExposed(v)
+    return v
+
+
+def view_cell(view, company, field):
+    from jobapp.desktop.tracker_model import FIELDS
+    for r in range(view.proxy.rowCount()):
+        if view.proxy.index(r, FIELDS.index("company")).data() == company:
+            return view.proxy.index(r, FIELDS.index(field))
+    raise LookupError(company)
+
+
+def click(qtbot, view, index, double=False):
+    view.table.scrollTo(index)
+    pos = view.table.visualRect(index).center()
+    if double:
+        qtbot.mouseDClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    else:
+        qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+
+
+def open_combo(qtbot, view):
+    from PySide6.QtWidgets import QComboBox
+    qtbot.waitUntil(lambda: bool(view.table.viewport().findChildren(QComboBox)), timeout=2000)
+    return view.table.viewport().findChildren(QComboBox)[0]
+
+
+def history(engine, company):
+    with Session(engine) as s:
+        a = s.query(Application).filter_by(company=company).one()
+        return [h.new_status for h in s.query(StatusHistory).filter_by(application_id=a.id)]
+
+
+def test_one_click_opens_the_status_dropdown_and_saves(view, engine, qtbot):
+    click(qtbot, view, view_cell(view, "Acme", "status"))
+    box = open_combo(qtbot, view)
+    box.setCurrentText("Interviewing")
+    box.activated.emit(box.currentIndex())
+    box.hidePopup()
+    qtbot.waitUntil(lambda: history(engine, "Acme")[-1] == "Interviewing", timeout=2000)
+    assert view_cell(view, "Acme", "status").data() == "Interviewing"
+
+
+def test_closing_the_dropdown_without_a_choice_changes_nothing(view, engine, qtbot):
+    before = history(engine, "Acme")
+    click(qtbot, view, view_cell(view, "Acme", "status"))
+    box = open_combo(qtbot, view)
+    box.hidePopup()
+    qtbot.wait(50)
+    assert history(engine, "Acme") == before
+
+
+def test_link_button_opens_the_posting(view, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QLineEdit
+    from jobapp.desktop import tracker_view
+    opened = []
+    monkeypatch.setattr(tracker_view, "open_web_link", lambda link: opened.append(link))
+    click(qtbot, view, view_cell(view, "Acme", "link"))
+    assert opened == [LINK]
+    click(qtbot, view, view_cell(view, "Acme", "link"), double=True)
+    assert not view.table.viewport().findChildren(QLineEdit)  # no text editor opened
+    opened.clear()
+    click(qtbot, view, view_cell(view, "Beta", "link"))  # no link: nothing happens
+    assert opened == []
+
+
+def test_link_can_still_be_edited(view, model, qtbot):
+    from PySide6.QtWidgets import QLineEdit
+    index = view_cell(view, "Beta", "link")
+    view.table.edit(index)
+    editor = view.table.viewport().findChildren(QLineEdit)[0]
+    editor.setText("https://jobs.lever.co/beta/abc")
+    view.table.commitData(editor)
+    assert model.value(view.proxy.mapToSource(index).row(), "link") == \
+        "https://jobs.lever.co/beta/abc"
+
+
+def test_web_link_check():
+    from jobapp.desktop.tracker_view import is_web_link
+    assert is_web_link(LINK)
+    assert not is_web_link("www.example.com/job")
+    assert not is_web_link("file:///home/user/resume.pdf")
+    assert not is_web_link("https://")
+
+
+def test_resume_browse_fills_and_saves_the_path(engine, qtbot, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+    from jobapp.desktop.settings_view import CURRENT_SYSTEM, ProfileTab
+    from jobapp.userdata import get_profile
+    resume = tmp_path / "resume.pdf"
+    resume.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(resume), ""))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    tab = ProfileTab(engine)
+    qtbot.addWidget(tab)
+    mine, other = ("resume_path", CURRENT_SYSTEM), (
+        "resume_path", "linux" if CURRENT_SYSTEM == "windows" else "windows")
+    assert tab.edits[mine].isReadOnly()
+    assert not tab.browse[other].isEnabled()
+    tab.browse[mine].click()
+    assert tab.edits[mine].text() == str(resume)
+    tab.save()
+    with Session(engine) as s:
+        assert get_profile(s)["resume_path"][CURRENT_SYSTEM] == str(resume)
