@@ -39,6 +39,7 @@ class MainWindow(QMainWindow):
         self.tracker.fill_application.connect(self.fill_application)
         self.forms.open_letter.connect(self.open_letter)
         self.forms.tracker_changed.connect(self.tracker_reload)
+        self.forms.start_daily()     # the automatic once-a-day search
         self.settings = SettingsView(engine, settings)
         self.settings.change_database.connect(self.change_database)
         self._insights_stale = False

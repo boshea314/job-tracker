@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 jobapp-import = "jobapp.importer:main"
+jobapp-search = "jobapp.search.cli:main"
 
 [project.gui-scripts]
 jobapp = "jobapp.desktop.app:main"

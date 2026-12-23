@@ -4,18 +4,24 @@ The app fills; the user reviews in Chrome and submits there. "I submitted this" 
 only thing that records an application as submitted (rule 3).
 """
 
+from datetime import date
 from html import escape
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QTimer, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox,
+                               QPlainTextEdit, QPushButton,
                                QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from jobapp.forms import service
+from jobapp.search import daily
+from jobapp.search import searches as search_store
+from jobapp.search.google import google_url
+from jobapp.search.run import run_links, run_search
 from jobapp.tracker import find_duplicates
 
 from .tasks import Runner
@@ -205,6 +211,34 @@ class ReviewPanel(QWidget):
         self.changed.emit()
 
 
+class PasteLinksDialog(QDialog):
+    """Paste a Google results page, or any text with job links."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Paste job links")
+        self.box = QPlainTextEdit()
+        self.box.setPlaceholderText("Select all on a Google results page (Ctrl+A), copy, and "
+                                    "paste here. Or paste job links, one per line.")
+        note = QLabel("Greenhouse, Lever and Ashby job links are checked against your searches "
+                      "and the tracker, then added to the queue. Their companies are watched "
+                      "from now on.")
+        note.setWordWrap(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                   | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Check links")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(note)
+        layout.addWidget(self.box, 1)
+        layout.addWidget(buttons)
+        self.resize(640, 420)
+
+    def text(self) -> str:
+        return self.box.toPlainText()
+
+
 class FormsView(QWidget):
     open_letter = Signal(int)
     tracker_changed = Signal()
@@ -218,11 +252,26 @@ class FormsView(QWidget):
         self.show_filter.currentIndexChanged.connect(self.refresh)
         add = QPushButton("Add job to fill…")
         add.clicked.connect(self._add)
+        self.find_btn = QPushButton("Find jobs now")
+        self.find_btn.clicked.connect(lambda: self.find_jobs())
+        self.google_btn = QPushButton("Google searches")
+        self.google_btn.setMenu(QMenu(self.google_btn))
+        self.google_btn.menu().aboutToShow.connect(self._google_menu)
+        paste = QPushButton("Paste links…")
+        paste.clicked.connect(self._paste)
         top = QHBoxLayout()
         top.addWidget(QLabel("Show"))
         top.addWidget(self.show_filter)
         top.addStretch(1)
         top.addWidget(add)
+        finding = QHBoxLayout()
+        finding.addWidget(self.find_btn)
+        finding.addWidget(self.google_btn)
+        finding.addWidget(paste)
+        finding.addStretch(1)
+        self.last_search = QLabel()
+        self.last_search.setWordWrap(True)
+        self.last_search.setStyleSheet(f"color:{tone('muted')}")
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["Company", "Role", "Site", "Status", "Last fill"])
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -234,6 +283,8 @@ class FormsView(QWidget):
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
+        lv.addLayout(finding)
+        lv.addWidget(self.last_search)
         lv.addLayout(top)
         lv.addWidget(self.table, 1)
 
@@ -263,7 +314,119 @@ class FormsView(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(split)
         self.runner.busy_changed.connect(self._busy)
+        self.searching = False
+        self._tried_day = ""
+        self.daily_timer = QTimer(self)
+        self.daily_timer.timeout.connect(self._daily_check)
         self.refresh()
+        self._show_last_search()
+
+    # ---------- finding jobs ----------
+
+    def start_daily(self, first_check_ms: int = 5000) -> None:
+        """Check every 10 minutes whether today's automatic search is due."""
+        self.daily_timer.start(10 * 60 * 1000)
+        QTimer.singleShot(first_check_ms, self._daily_check)
+
+    def _daily_check(self) -> None:
+        today = date.today().isoformat()
+        with Session(self.engine) as s:
+            options, searches = search_store.get_options(s), search_store.get_searches(s)
+            last = search_store.last_run(s).get("day")
+        if (options.daily and searches and not self.searching and self._tried_day != today
+                and daily.due(last)):
+            self._tried_day = today      # one try a day, even if it fails
+            self.find_jobs(automatic=True)
+
+    def _show_last_search(self) -> None:
+        with Session(self.engine) as s:
+            last = search_store.last_run(s)
+        if last:
+            when = last.get("at", "").replace("T", " ")[:16]
+            extra = last.get("needs_you") or []
+            self.last_search.setText(f"Last search {when}: {last.get('summary', '')}"
+                                     + ("".join(f"\n{x}" for x in extra)))
+        else:
+            self.last_search.setText("No search yet. Set up your searches in Settings > Searches.")
+
+    def find_jobs(self, automatic: bool = False) -> None:
+        if self.searching:
+            return
+        with Session(self.engine) as s:
+            options = search_store.get_options(s)
+        reader = None
+        if options.hiringcafe_feed:
+            from jobapp.search.hiringcafe import read_feed
+            reader = lambda: read_feed(options.hiringcafe_feed)  # noqa: E731
+        self.searching = True
+        self.find_btn.setEnabled(False)
+        self.status.setText("Searching company boards… (a minute or two)")
+        self.runner.run(lambda: run_search(self.engine, hiringcafe=reader),
+                        lambda report: self._found(report, options, automatic),
+                        lambda m: self._search_failed(m, automatic))
+
+    def _found(self, report, options, automatic: bool) -> None:
+        self.searching = False
+        self.find_btn.setEnabled(True)
+        self.refresh()
+        self._show_last_search()
+        if options.prefill and report.added and options.prefill_limit:
+            n = min(len(report.added), options.prefill_limit)
+            self.status.setText(f"{report.summary()} Filling {n} form{'s' * (n != 1)} in "
+                                "Chrome…")
+            self.runner.run(lambda: daily.prefill(self.engine, report.added,
+                                                  options.prefill_limit),
+                            self._prefilled, self._failed)
+        else:
+            self.status.setText(report.summary())
+
+    def _prefilled(self, result) -> None:
+        runs, problems = result
+        self.refresh()
+        text = f"Filled {len(runs)} form{'s' * (len(runs) != 1)}. Review each tab in Chrome."
+        if problems:
+            text += f" {len(problems)} couldn't be filled; try Fill again on those."
+        self.status.setText(text)
+
+    def _search_failed(self, message: str, automatic: bool) -> None:
+        self.searching = False
+        self.find_btn.setEnabled(True)
+        self.status.setText(f"Search didn't run: {message}")
+        if not automatic:
+            QMessageBox.warning(self, "Find jobs", message)
+
+    def _google_menu(self) -> None:
+        menu = self.google_btn.menu()
+        menu.clear()
+        with Session(self.engine) as s:
+            searches = search_store.get_searches(s)
+        if not searches:
+            menu.addAction("Add a search in Settings > Searches first").setEnabled(False)
+        for search in searches:
+            url = google_url(search)
+            menu.addAction(f"Open “{search.name}” in your browser",
+                           lambda u=url: QDesktopServices.openUrl(QUrl(u)))
+
+    def _paste(self) -> None:
+        dialog = PasteLinksDialog(self)
+        if not dialog.exec():
+            return
+        text = dialog.text()
+        self.status.setText("Checking the pasted links…")
+        self.runner.run(lambda: run_links(self.engine, text), self._pasted, self._failed)
+
+    def _pasted(self, report) -> None:
+        self.refresh()
+        self.status.setText(report.summary())
+        if report.skipped:
+            QMessageBox.information(self, "Pasted links", report.summary() + "\n\nNot added:\n"
+                                    + "\n".join(report.skipped[:30]))
+        with Session(self.engine) as s:
+            options = search_store.get_options(s)
+        if options.prefill and report.added and options.prefill_limit:
+            self.runner.run(lambda: daily.prefill(self.engine, report.added,
+                                                  options.prefill_limit),
+                            self._prefilled, self._failed)
 
     def refresh(self) -> None:
         keep = (self.review.kind, self.review.item_id)

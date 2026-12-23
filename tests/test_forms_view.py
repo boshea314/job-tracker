@@ -113,3 +113,27 @@ def test_tones_follow_the_theme(qtbot, monkeypatch):
 def test_page_can_be_shown(view):
     view.show()   # the "Show" filter once hid QWidget.show
     assert view.isVisible()
+
+
+def test_searches_tab_saves_and_google_menu_lists_them(qtbot, engine):
+    from jobapp.desktop.searches_view import SearchesTab
+    from jobapp.search.searches import get_searches
+    tab = SearchesTab(engine)
+    qtbot.addWidget(tab)
+    tab._add()
+    tab.name.setText("Made-up search")
+    tab.titles.setPlainText("Data Analyst\nBI Analyst")
+    tab.places.setPlainText("Remote")
+    from unittest.mock import patch
+    with patch("jobapp.desktop.searches_view.QMessageBox"):
+        tab._save()
+    with Session(engine) as s:
+        saved = get_searches(s)
+    assert [(x.name, x.titles, x.places) for x in saved] == [
+        ("Made-up search", ["Data Analyst", "BI Analyst"], ["Remote"])]
+    view = forms_view.FormsView(engine)
+    qtbot.addWidget(view)
+    view._google_menu()
+    assert [a.text() for a in view.google_btn.menu().actions()] == [
+        "Open “Made-up search” in your browser"]
+    assert "No search yet" in view.last_search.text()

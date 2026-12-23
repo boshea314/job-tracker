@@ -16,6 +16,7 @@ from jobapp.config import ConnectionSettings
 from jobapp.forms import service as forms_service
 from jobapp.letters import claude as claude_models
 from jobapp.letters.facts import Fact
+from .searches_view import SearchesTab
 from jobapp.userdata import (FACT_KINDS, FACT_STATUSES, get_facts, get_profile,
                              get_stock_sentences, import_facts_yaml, import_profile_yaml,
                              import_stock_sentences_yaml, save_facts, save_profile,
@@ -448,4 +449,6 @@ class SettingsView(QTabWidget):
         self.addTab(self.sentences, "Used sentences")
         self.letters = LettersTab(engine)
         self.addTab(self.letters, "Letters")
+        self.searches = SearchesTab(engine)
+        self.addTab(self.searches, "Searches")
         self.addTab(self.claude, "Claude API key")

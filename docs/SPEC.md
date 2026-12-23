@@ -142,6 +142,18 @@ Done when: a job from each of the three sites fills correctly on both machines a
 - The app runs the search, duplicate check and filling itself, on the same rules.
 - Turn the overnight task off once the app has done a week of runs without missing jobs or filling duplicates.
 
+Decided 2026-12-23:
+- **Searches are the user's data**, saved in the database (`settings` table) and edited in Settings > Searches: a name, titles, places, words to leave out, days back. A new user starts with none.
+- **Company boards** (`search/boards.py`): Google blocks automated searches and its search API takes no new users, so the app reads the public job lists of Greenhouse, Lever and Ashby companies directly. The watchlist is every board in the tracker and queue links, plus boards added by hand, from pasted links or from hiring.cafe. A board that no longer exists is reported, not an error.
+- **Filter** (`search/filter.py`): a title phrase must appear as words; leave-out words (intern, director, principal) must not; the location must match one of the search's places, and US-only (a remote job tied to another country is dropped); posted within the window. Workday and LinkedIn links are dropped.
+- **Duplicates**: same job key in the tracker or queue is skipped silently; same company and role with another link goes in the queue as "Skipped" with "possible duplicate" in the notes, as the overnight task does.
+- **Queue rows** match the overnight task: type "Found by saved search", notes "<pay> (posting); <location>; source: <search name>."
+- **Google stays manual**: a button per search opens its Google search in the user's own browser; a paste box takes the results page (or any text with links) and runs every Greenhouse, Lever and Ashby job link through the same filter and duplicate check. New boards join the watchlist.
+- **hiring.cafe**: it has no API and the saved feed needs the user's account. Settings > hiring.cafe has the feed link and a "Sign in" button that opens a separate Chrome profile just for hiring.cafe, where the user signs in by hand. The app reads the feed with that session (never a password; never the form-filling profile). If hiring.cafe asks to sign in again, the search reports "Needs you".
+- **When**: a Find jobs button, and once a day automatically while the app is open (first time it's open after 3 AM). A computer that is off or asleep can't run anything.
+- **Pre-fill**: new jobs are filled straight away, one after another, each left in its own Chrome tab, up to a limit per run (Settings, default 15). The rest wait in the queue.
+- `jobapp-search` runs the same search from the command line, for testing.
+
 ### 6. Both machines
 - Move to PostgreSQL, copy the data, confirm row counts match.
 - Until then, use the app on the laptop only.

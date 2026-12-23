@@ -80,12 +80,12 @@ class _NoRedirects(HTTPRedirectHandler):
         raise PostingError(f"The job site sent the request somewhere else. {PASTE}")
 
 
-def _get_json(url: str) -> object:
+def _get_json(url: str, max_bytes: int = MAX_BYTES, timeout: float = TIMEOUT) -> object:
     opener = build_opener(_NoRedirects)
     request = Request(url, headers={"User-Agent": "JobTracker", "Accept": "application/json"})
     try:
-        with opener.open(request, timeout=TIMEOUT) as response:
-            body = response.read(MAX_BYTES + 1)
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(max_bytes + 1)
     except HTTPError as e:
         if e.code == 404:
             raise PostingError("The job site says this posting no longer exists.") from None
@@ -94,7 +94,7 @@ def _get_json(url: str) -> object:
     except (URLError, TimeoutError, OSError):
         raise PostingError("Couldn't reach the job site. Check your internet connection.") \
             from None
-    if len(body) > MAX_BYTES:
+    if len(body) > max_bytes:
         raise PostingError(f"The posting is unusually large. {PASTE}")
     try:
         return json.loads(body)
