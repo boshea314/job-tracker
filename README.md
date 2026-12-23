@@ -27,6 +27,18 @@ The app refuses a database that holds other tables, so it can't damage anything 
   a file, your database or a log, and no key ships with the app. Cover letters (coming) need
   your own Claude API key or an installed Claude Code.
 
+## Cover letters
+Right-click a job in the Tracker and choose **Write cover letter**, or use **New letter** on the
+Letters page.
+1. **Posting:** paste the text, or **Fetch from link** for Greenhouse, Lever and Ashby jobs.
+2. **Angle:** Claude picks two stories from your facts. Edit anything, then write the letter.
+3. **Letter:** checks run as you type. Answer questions (and add answers to your facts),
+   revise with a note, then **Approve and make PDF**.
+
+Letters use only facts marked `ok` in Settings > Facts. You need your own Claude API key
+(Settings > Claude API key) or an installed, signed-in Claude Code. PDFs go to the folder in
+Settings > Letters, signed with the name in your profile.
+
 ## Import from a spreadsheet
 Toolbar > Import CSV. The CSV needs the Tracking Template columns; "Save a blank template"
 gives you one. Re-running an import updates rows, keeps anything you've edited in the app, and

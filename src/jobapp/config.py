@@ -87,3 +87,35 @@ def move_legacy_db(dest: Path | None = None, legacy: Path | None = None) -> Path
     shutil.copy2(legacy, dest)
     legacy.rename(legacy.with_name(legacy.name + ".moved-to-app-folder"))
     return dest
+
+
+# ---------- this computer's own settings (paths differ between machines) ----------
+
+LOCAL_FILE_NAME = "local.json"
+
+
+def _local_file() -> Path:
+    return CONFIG_FILE.with_name(LOCAL_FILE_NAME)
+
+
+def _local() -> dict:
+    path = _local_file()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def default_letters_folder() -> Path:
+    return Path.home() / "Documents" / "Job Tracker letters"
+
+
+def letters_folder() -> Path:
+    saved = _local().get("letters_folder")
+    return Path(saved) if saved else default_letters_folder()
+
+
+def set_letters_folder(folder: Path) -> None:
+    data = _local()
+    data["letters_folder"] = str(folder)
+    path = _local_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+

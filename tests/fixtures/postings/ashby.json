@@ -1,0 +1,16 @@
+{
+ "apiVersion": "1",
+ "jobs": [
+  {
+   "id": "11111111-2222-4333-8444-555555555555",
+   "title": "Something Else",
+   "descriptionPlain": "Not this one."
+  },
+  {
+   "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+   "title": "Business Analyst",
+   "jobUrl": "https://jobs.ashbyhq.com/exampleco/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+   "descriptionPlain": "Example Co builds scheduling software for schools. As a Business Analyst you will define KPIs with product managers, keep our dashboards trusted, and dig into usage data to find where teachers get stuck. You will work closely with engineering on new reporting."
+  }
+ ]
+}

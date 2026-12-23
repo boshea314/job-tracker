@@ -74,7 +74,16 @@ Replaces the Streamlit pages with a PySide6 window and makes the app usable by a
 
 Done when: the Windows and Linux builds open, connect to a new SQLite file and to PostgreSQL, import a CSV, keep an edit after restart, show tile totals that match the import, and refuse a database with other tables without changing it.
 
-### 3. Cover letters
+### 3. Cover letters: built
+**Built in milestone 3:**
+- `letters` table (migration 0003): one per job, with its posting, angles and every version.
+- `letters/claude.py`: an installed Claude Code first (the user's Claude plan, run with no tools in an empty folder), then the user's own API key; Settings > Letters can swap the order. JSON-schema replies; errors never include the key. Model chosen in Settings > Letters.
+- `letters/writer.py`: angle and letter calls, each checked in code and sent back once on failure. Posting text is wrapped as data.
+- `letters/posting.py`: fetch from Greenhouse, Lever and Ashby public job feeds, built only from the saved link. Workday and LinkedIn refused.
+- `letters/service.py` and `desktop/letters_view.py`: the Letters page (Posting, Angle, Letter tabs), "Write cover letter" on tracker rows, live checks, questions that can become facts, versions, Approve to PDF in the folder set in Settings > Letters.
+- Used sentences: the user's list plus each other letter's approved version, or its latest draft if none is approved. The letter being revised is left out.
+- Real-posting check (2026-12-22, through Claude Code): five postings (healthcare, operations and three others) gave letters with no failed checks and no shared sentences.
+
 Sources: two handoffs from the user, kept in `personal/` (gitignored): `cover-letter-parser.md` (chooses the stories, 13 real runs) and `cover-letter-editor.md` (writes and checks the letter, 12 real letters).
 
 Flow: posting -> **angle** -> **letter** -> checks -> review -> PDF.
