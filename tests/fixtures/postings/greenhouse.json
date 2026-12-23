@@ -1,0 +1,7 @@
+{
+ "id": 1234567,
+ "title": "Data Analyst",
+ "company_name": "Example Health",
+ "absolute_url": "https://job-boards.greenhouse.io/examplehealth/jobs/1234567",
+ "content": "&lt;h2&gt;About Example Health&lt;/h2&gt;&lt;p&gt;Example Health runs community clinics.&lt;/p&gt;&lt;h3&gt;What you&#x27;ll do&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Turn sales data into decisions&lt;/li&gt;&lt;li&gt;Spot problems early with forecasting&lt;/li&gt;&lt;li&gt;Own clear, trusted metrics&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;You will find the signal in messy data across our clinics and partner with operations leaders on weekly reporting.&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+}
