@@ -116,7 +116,7 @@ def test_main_window_pages(engine, qtbot):
     qtbot.addWidget(win)
     assert [win.nav.item(i).text() for i in range(win.nav.count())] == PAGES
     assert win.nav.item(PAGES.index("Letters")).flags() & Qt.ItemFlag.ItemIsEnabled
-    assert not win.nav.item(PAGES.index("Forms")).flags() & Qt.ItemFlag.ItemIsEnabled
+    assert win.nav.item(PAGES.index("Forms")).flags() & Qt.ItemFlag.ItemIsEnabled
     win.nav.setCurrentRow(PAGES.index("Insights"))
     assert win.stack.currentWidget() is win.insights
 

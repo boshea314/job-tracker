@@ -117,7 +117,16 @@ Flow: posting -> **angle** -> **letter** -> checks -> review -> PDF.
 
 Done when: five real postings of different kinds, including one healthcare and one operations role, give letters that pass every check and share no sentences.
 
-### 4. Form filling
+### 4. Form filling: built (live check on each site pending)
+**Built in milestone 4:**
+- `forms/chrome.py`: the user's installed Chrome with the app's own empty profile (no sign-ins), started once and left open. The app connects, fills a tab, and disconnects.
+- `forms/answers.py`: each question matched to the profile, a fixed rule or a letter; the never-fill list; self-ID saved answer, else decline, else flag; desired salary 40% up the posted range.
+- `forms/page.py` + `guard.js`: finds fields (text, selects, searchable lists, radios, Yes/No buttons, uploads), fills, reads each back. While filling, every submit is cancelled; the one click function refuses submit-like controls; a test scans the code for submit calls and Enter.
+- Sign-in, verification codes and visible CAPTCHAs mark the job "Needs you". Workday and LinkedIn are never opened.
+- Cover letters: an approved letter is used; otherwise a draft is written and checked (Settings > Letters can turn this off), filled and marked "Draft: review".
+- Forms page: queue and tracker jobs, a review table per fill, "I submitted this" (the only way a fill becomes a submitted application). "Fill application" on tracker rows.
+- Migration 0004: form runs link a tracker job or queue item, the letter used, and when the user submitted.
+
 - Start with Greenhouse, Lever and Ashby. They cover most of the overnight queue and have consistent forms.
 - One adapter per site: find fields, map them to profile answers, fill, read back to confirm.
 - Other sites: a generic adapter fills only fields it recognizes with confidence.
@@ -142,7 +151,7 @@ Done when: a job from each of the three sites fills correctly on both machines a
 1. **Sharing data** (before 6): hosted PostgreSQL is recommended. It puts application history with a hosting company. The alternative is one machine hosting for the other, which only works while that machine is on.
 2. **Greeting**: the saved letters use "Hello Hiring Manager,"; the newer ones use "Dear <Company> Hiring Team,". Set to the newer one for now.
 3. **Open questions in `personal/facts.yaml`**: each has a `question`.
-4. **Desired salary**: current rule is 75% of the way up the posted range, rounded to $1,000. Keep it?
+4. **Desired salary**: decided 2026-12-23: 40% of the way up the posted range.
 
 ## Known data issues at first import
 Run the importer to list them with row numbers; the Insights page's data-quality list shows what is still unfixed. Rows that share a link are kept: they mirror the sheet. Specific rows are noted in `personal/notes.md`.

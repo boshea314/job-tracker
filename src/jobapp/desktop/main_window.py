@@ -11,13 +11,14 @@ from jobapp.config import ConnectionSettings
 from .add_job_dialog import AddJobDialog
 from .import_dialog import ImportDialog
 from .insights_view import InsightsView
+from .forms_view import FormsView
 from .letters_view import LettersView
 from .settings_view import SettingsView
 from .tracker_model import TrackerModel
 from .tracker_view import TrackerView
 
 PAGES = ["Tracker", "Insights", "Letters", "Forms", "Settings"]
-LATER = {"Forms": "Form filling arrives in milestone 4."}
+LATER: dict[str, str] = {}
 
 
 class MainWindow(QMainWindow):
@@ -34,6 +35,10 @@ class MainWindow(QMainWindow):
         self.insights = InsightsView(engine)
         self.letters = LettersView(engine)
         self.tracker.write_letter.connect(self.write_letter)
+        self.forms = FormsView(engine)
+        self.tracker.fill_application.connect(self.fill_application)
+        self.forms.open_letter.connect(self.open_letter)
+        self.forms.tracker_changed.connect(self.tracker_reload)
         self.settings = SettingsView(engine, settings)
         self.settings.change_database.connect(self.change_database)
         self._insights_stale = False
@@ -41,8 +46,7 @@ class MainWindow(QMainWindow):
         self.model.modelReset.connect(self._mark_stale)
 
         self.stack = QStackedWidget()
-        for page in (self.tracker, self.insights, self.letters, QLabel(LATER["Forms"]),
-                     self.settings):
+        for page in (self.tracker, self.insights, self.letters, self.forms, self.settings):
             if isinstance(page, QLabel):
                 page.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.stack.addWidget(page)
@@ -102,4 +106,16 @@ class MainWindow(QMainWindow):
         """From a tracker row: open (or start) that job's cover letter."""
         self.letters.open_application(app_id)
         self.nav.setCurrentRow(PAGES.index("Letters"))
+
+    def fill_application(self, app_id: int) -> None:
+        """From a tracker row: fill that job's application form in Chrome."""
+        self.nav.setCurrentRow(PAGES.index("Forms"))
+        self.forms.fill_application(app_id)
+
+    def open_letter(self, letter_id: int) -> None:
+        self.letters.open_letter(letter_id)
+        self.nav.setCurrentRow(PAGES.index("Letters"))
+
+    def tracker_reload(self) -> None:
+        self.model.reload()
 

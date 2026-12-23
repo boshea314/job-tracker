@@ -1,0 +1,20 @@
+<!doctype html><html><body>
+<form id="application-form" method="post">
+  <div class="application-question"><label>Resume/CV ✱<input id="resume-upload-input" name="resume" type="file" class="invisible"></label></div>
+  <div class="application-question"><label>Full name ✱<input name="name" type="text" required></label></div>
+  <div class="application-question"><label>Email ✱<input name="email" type="email" required></label></div>
+  <div class="application-question"><label>Phone<input name="phone" type="text"></label></div>
+  <div class="application-question"><label>Current location<input id="location-input" name="location" type="text"></label></div>
+  <div class="application-question"><label>Current company<input name="org" type="text"></label></div>
+  <div class="application-question"><label>LinkedIn URL<input name="urls[LinkedIn]" type="text"></label></div>
+  <div class="application-question"><fieldset><legend>Will you now or in the future require visa sponsorship? ✱</legend>
+    <label><input type="radio" name="cards[0][field0]" value="Yes" required>Yes</label>
+    <label><input type="radio" name="cards[0][field0]" value="No">No</label></fieldset></div>
+  <div class="application-question"><label>Additional information<textarea name="comments"></textarea></label></div>
+  <div class="application-question"><label>Veteran status<select name="eeo[veteran]">
+    <option value="">Select ...</option><option>I am a veteran</option><option>I am not a veteran</option><option>Decline to self-identify</option></select></label></div>
+  <div class="application-question"><label><input type="checkbox" name="consent[marketing]">Send me updates by text message</label></div>
+  <button id="btn-submit" type="button">SUBMIT APPLICATION</button>
+</form>
+<script src="_common.js"></script>
+</body></html>

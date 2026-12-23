@@ -39,6 +39,18 @@ Letters use only facts marked `ok` in Settings > Facts. You need your own Claude
 (Settings > Claude API key) or an installed, signed-in Claude Code. PDFs go to the folder in
 Settings > Letters, signed with the name in your profile.
 
+## Filling application forms
+Right-click a job in the Tracker and choose **Fill application**, or use **Add job to fill** on
+the Forms page. Job Tracker opens the form in its own Chrome window (your installed Google
+Chrome with a separate, empty profile), fills what your profile answers, and leaves the window
+open. The Forms page lists every field, its answer and where it came from; questions only you
+can answer are flagged. Check everything in Chrome and submit it yourself, then click
+**I submitted this** to record it in the tracker. The app never submits, signs in, or ticks
+consent boxes, and it doesn't open Workday or LinkedIn applications.
+
+Fill in **Settings > Profile** first, including your resume file, education, and any
+self-identification answers you want used (blank ones become "decline" where offered).
+
 ## Import from a spreadsheet
 Toolbar > Import CSV. The CSV needs the Tracking Template columns; "Save a blank template"
 gives you one. Re-running an import updates rows, keeps anything you've edited in the app, and
