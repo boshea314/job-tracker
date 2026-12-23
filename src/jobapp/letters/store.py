@@ -118,16 +118,25 @@ def approve(session: Session, version: CoverLetter, pdf_path: str | None) -> Non
 
 
 def used_sentences(session: Session, exclude_letter_id: int | None = None) -> list[str]:
-    """Sentences a new letter mustn't repeat: the user's list plus every approved letter's.
+    """Sentences a new letter mustn't repeat: the user's list plus every other letter's.
 
-    The letter being written is left out, so revising it doesn't trip on its own sentences.
+    Each other letter counts once: its approved version, or else its latest draft, so
+    several letters written before any is approved still don't echo each other. The
+    letter being written is left out, so revising it doesn't trip on its own sentences.
     """
     used = list(get_stock_sentences(session))
-    q = select(CoverLetter.body).where(CoverLetter.approved.is_(True))
-    if exclude_letter_id is not None:
-        q = q.where((CoverLetter.letter_id != exclude_letter_id)
-                    | CoverLetter.letter_id.is_(None))
-    for body in session.scalars(q):
+    chosen: dict[int, CoverLetter] = {}
+    for row in session.scalars(select(CoverLetter).where(CoverLetter.letter_id.is_not(None))
+                               .order_by(CoverLetter.version)):
+        if row.letter_id == exclude_letter_id:
+            continue
+        held = chosen.get(row.letter_id)
+        if held is None or not held.approved:
+            chosen[row.letter_id] = row  # later versions win until one is approved
+    bodies = [r.body for r in chosen.values()]
+    bodies += session.scalars(select(CoverLetter.body).where(  # older rows with no letter
+        CoverLetter.letter_id.is_(None), CoverLetter.approved.is_(True)))
+    for body in bodies:
         used += sentences(body.replace("\n\n", " "))
     return used
 

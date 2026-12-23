@@ -75,17 +75,19 @@ def test_only_one_version_is_approved(session):
     assert list_letters(session)[0]["approved"] is True
 
 
-def test_used_sentences_skip_drafts_and_the_letter_itself(session):
+def test_used_sentences_count_each_other_letter_once(session):
     save_stock_sentences(session, ["Thank you for your time."])
-    mine, other = new_letter(session, "Mine"), new_letter(session, "Other")
-    save_version(session, other, Draft("Hi,", ["Unsent draft sentence here."]))
-    assert used_sentences(session) == ["Thank you for your time."]
-    approve(session, save_version(session, other, Draft("Hi,", ["Approved line one. Two."])),
+    mine, other, third = (new_letter(session, n) for n in ("Mine", "Other", "Third"))
+    save_version(session, other, Draft("Hi,", ["Old draft line."]))
+    save_version(session, other, Draft("Hi,", ["Latest draft line."]))
+    assert used_sentences(session) == ["Thank you for your time.", "Latest draft line."]
+    approve(session, save_version(session, third, Draft("Hi,", ["Approved line. Two."])),
             None)
-    approve(session, save_version(session, mine, Draft("Hi,", ["My own line."])), None)
+    save_version(session, third, Draft("Hi,", ["Draft after approval."]))
+    save_version(session, mine, Draft("Hi,", ["My own line."]))
     used = used_sentences(session, exclude_letter_id=mine.id)
-    assert "Approved line one." in used and "Two." in used
-    assert "My own line." not in used and "Unsent draft sentence here." not in used
+    assert {"Latest draft line.", "Approved line.", "Two."} <= set(used)
+    assert not {"Old draft line.", "Draft after approval.", "My own line."} & set(used)
 
 
 def test_linking_moves_every_row(session):
