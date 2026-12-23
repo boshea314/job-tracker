@@ -76,10 +76,25 @@ class Setting(Base):
     value: Mapped[str] = mapped_column(Text)
 
 
+class Letter(Base):
+    """One job's cover letter: its posting, angles and every version written."""
+    __tablename__ = "letters"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"))
+    company: Mapped[str] = mapped_column(String(300))
+    role: Mapped[str | None] = mapped_column(String(300))
+    posting_text: Mapped[str | None] = mapped_column(Text)
+    posting_url: Mapped[str | None] = mapped_column(Text)
+    pdf_path: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
 class Positioning(Base):
     """The angle a letter is built on: themes, two stories, hook, through-line."""
     __tablename__ = "positionings"
     id: Mapped[int] = mapped_column(primary_key=True)
+    letter_id: Mapped[int | None] = mapped_column(ForeignKey("letters.id"), index=True)
     application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"))
     queue_item_id: Mapped[int | None] = mapped_column(ForeignKey("overnight_queue.id"))
     posting_text: Mapped[str | None] = mapped_column(Text)
@@ -91,6 +106,7 @@ class Positioning(Base):
 class CoverLetter(Base):
     __tablename__ = "cover_letters"
     id: Mapped[int] = mapped_column(primary_key=True)
+    letter_id: Mapped[int | None] = mapped_column(ForeignKey("letters.id"), index=True)
     application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"))
     queue_item_id: Mapped[int | None] = mapped_column(ForeignKey("overnight_queue.id"))
     version: Mapped[int] = mapped_column(default=1)
