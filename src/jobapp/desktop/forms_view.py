@@ -19,6 +19,7 @@ from jobapp.forms import service
 from jobapp.tracker import find_duplicates
 
 from .tasks import Runner
+from .theme import ON_FILL, tone
 
 STATUS_LOOK = {  # status -> (shown as, background)
     "filled": ("✓ Filled", "#e3f3e6"), "check": ("✗ Check", "#fbe3e3"),
@@ -34,7 +35,7 @@ class AddToQueueDialog(QDialog):
         self.link, self.company, self.role = QLineEdit(), QLineEdit(), QLineEdit()
         self.link.setPlaceholderText("https://…")
         self.warning = QLabel()
-        self.warning.setStyleSheet("color:#a01818")
+        self.warning.setStyleSheet(f"color:{tone('error')}")
         self.warning.setWordWrap(True)
         self.link.editingFinished.connect(self._check)
         form = QFormLayout(self)
@@ -112,7 +113,7 @@ class ReviewPanel(QWidget):
         note = QLabel("Job Tracker fills the form and leaves it open in Chrome. Check every "
                       "answer there and submit it yourself; the app never submits.")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#555")
+        note.setStyleSheet(f"color:{tone('muted')}")
         v = QVBoxLayout(self)
         v.addWidget(self.title)
         v.addWidget(self.summary)
@@ -161,7 +162,7 @@ class ReviewPanel(QWidget):
         html = " · ".join(parts)
         if reasons:
             html += "<ul style='margin:4px 0'>" + "".join(
-                f"<li style='color:#8a5a00'>{escape(r)}</li>" for r in reasons) + "</ul>"
+                f"<li style='color:{tone('warn')}'>{escape(r)}</li>" for r in reasons) + "</ul>"
         self.summary.setText(html)
         self.table.setRowCount(0)
         order = {"flagged": 0, "check": 1, "filled": 2, "blank": 3}
@@ -179,6 +180,7 @@ class ReviewPanel(QWidget):
                 item.setToolTip(text)
                 if color:
                     item.setBackground(QColor(color))
+                    item.setForeground(ON_FILL)
                 self.table.setItem(i, c, item)
         self.table.resizeRowsToContents()
 
@@ -211,14 +213,14 @@ class FormsView(QWidget):
         super().__init__(parent)
         self.engine = engine
         self.runner = Runner(self)
-        self.show = QComboBox()
-        self.show.addItems(["To do", "All"])
-        self.show.currentIndexChanged.connect(self.refresh)
+        self.show_filter = QComboBox()
+        self.show_filter.addItems(["To do", "All"])
+        self.show_filter.currentIndexChanged.connect(self.refresh)
         add = QPushButton("Add job to fill…")
         add.clicked.connect(self._add)
         top = QHBoxLayout()
         top.addWidget(QLabel("Show"))
-        top.addWidget(self.show)
+        top.addWidget(self.show_filter)
         top.addStretch(1)
         top.addWidget(add)
         self.table = QTableWidget(0, 5)
@@ -241,7 +243,7 @@ class FormsView(QWidget):
         self.review.changed.connect(self.refresh)
         self.review.submitted.connect(self.tracker_changed)
         self.status = QLabel()
-        self.status.setStyleSheet("color:#555")
+        self.status.setStyleSheet(f"color:{tone('muted')}")
         empty = QLabel("Choose a job, add one with Add job to fill, or right-click a job in the "
                        "Tracker and choose Fill application.")
         empty.setWordWrap(True)
@@ -266,7 +268,7 @@ class FormsView(QWidget):
     def refresh(self) -> None:
         keep = (self.review.kind, self.review.item_id)
         with Session(self.engine) as s:
-            rows = service.rows(s, show_all=self.show.currentText() == "All")
+            rows = service.rows(s, show_all=self.show_filter.currentText() == "All")
         self.table.blockSignals(True)
         self.table.setRowCount(0)
         for r in rows:
@@ -320,6 +322,6 @@ class FormsView(QWidget):
     def _add(self) -> None:
         dialog = AddToQueueDialog(self.engine, self)
         if dialog.exec() and dialog.item_id:
-            self.show.setCurrentText("To do")
+            self.show_filter.setCurrentText("To do")
             self.refresh()
             self.open_job("queue", dialog.item_id)

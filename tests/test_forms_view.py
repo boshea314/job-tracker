@@ -92,3 +92,24 @@ def test_add_to_queue_fill_and_skip(view, engine, monkeypatch):
     assert view.table.rowCount() == 0
     with Session(engine) as s:
         assert s.query(Application).count() == 0   # skipping never creates a tracker row
+
+
+def test_colored_rows_use_dark_text(view, engine):
+    from jobapp.desktop.theme import ON_FILL
+    view.fill_application(add_app(engine))
+    item = view.review.table.item(0, 3)   # the flagged row
+    assert item.background().color().name() == "#fff1d6"
+    assert item.foreground().color() == ON_FILL
+
+
+def test_tones_follow_the_theme(qtbot, monkeypatch):
+    from jobapp.desktop import theme
+    monkeypatch.setattr(theme, "is_dark", lambda: True)
+    assert theme.tone("warn") == theme.TONES["warn"][1]
+    monkeypatch.setattr(theme, "is_dark", lambda: False)
+    assert theme.tone("warn") == theme.TONES["warn"][0]
+
+
+def test_page_can_be_shown(view):
+    view.show()   # the "Show" filter once hid QWidget.show
+    assert view.isVisible()
