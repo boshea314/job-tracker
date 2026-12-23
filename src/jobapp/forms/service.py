@@ -77,7 +77,8 @@ def target_for(session: Session, application_id: int | None = None,
         app = session.get(Application, application_id)
         if app is None:
             raise ValueError("That job is no longer in the tracker.")
-        job = Job(app.company, app.role, app.link)
+        job = Job(app.company, app.role, app.link, salary_low=app.low_salary,
+                  salary_high=app.high_salary)
         letter = session.scalar(select(Letter.id).where(Letter.application_id == app.id)
                                 .order_by(Letter.id.desc()))
     elif queue_item_id is not None:

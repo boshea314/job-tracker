@@ -30,5 +30,14 @@ combobox(document.getElementById('candidate-location'), ['Springfield, Illinois,
 combobox(document.getElementById('question_4'), ['I acknowledge']);
 combobox(document.getElementById('question_5'), ['Yes', 'No']);
 combobox(document.getElementById('gender'), ['Male', 'Female', 'Decline To Self Identify']);
+// Like the real site: once a file is attached, the upload box is replaced by its name.
+for (const id of ['resume', 'cover_letter']) {
+  const input = document.getElementById(id);
+  input.addEventListener('change', () => {
+    const name = document.createElement('span');
+    name.textContent = input.files[0].name;
+    input.replaceWith(name);
+  });
+}
 </script>
 </body></html>

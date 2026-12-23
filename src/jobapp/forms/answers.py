@@ -17,7 +17,19 @@ CHOICE_KINDS = {"select", "radio", "combobox", "buttons"}
 FILE = "file"
 CHECKBOX = "checkbox"
 
-SALARY_SHARE = Decimal("0.40")  # how far up the posted range desired salary sits
+SALARY_SHARE = Decimal("0.40")
+
+STATES = dict(zip(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH "
+    "NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(),
+    ["Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
+     "Delaware", "District of Columbia", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois",
+     "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts",
+     "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada",
+     "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota",
+     "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
+     "South Dakota", "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington",
+     "West Virginia", "Wisconsin", "Wyoming"]))  # how far up the posted range desired salary sits
 
 FILL, BLANK, FLAG = "fill", "blank", "flag"
 RESUME, LETTER = "resume", "letter"  # filled by the caller with a file or letter text
@@ -30,6 +42,7 @@ class Field:
     label: str
     required: bool = False
     options: list[str] = field(default_factory=list)
+    selector: str = ""  # #id or [name=...] when the field has one; survives re-drawing
 
 
 @dataclass
@@ -46,6 +59,8 @@ class Job:
     role: str | None
     link: str | None
     posting_text: str = ""
+    salary_low: Decimal | None = None    # the tracker row's range, when the user saved one
+    salary_high: Decimal | None = None
 
 
 def _norm(text: str) -> str:
@@ -86,14 +101,30 @@ def _pick(options: list[str], *patterns: str) -> str | None:
     return None
 
 
+NEGATIVE = re.compile(r"\b(no|not|don.?t|doesn.?t|won.?t|never|none)\b", re.I)
+
+
+def _worded(options: list[str], value: bool) -> str | None:
+    """A yes/no question with worded options ("Does not require sponsorship"): the one option
+    saying no, or the one saying yes. Anything less clear-cut is left for the user."""
+    real = [o for o in options if not re.search(r"prefer not|decline|don.?t wish", o, re.I)]
+    neg = [o for o in real if NEGATIVE.search(o)]
+    pos = [o for o in real if not NEGATIVE.search(o)]
+    if len(neg) == 1 and len(pos) == 1:
+        return pos[0] if value else neg[0]
+    return None
+
+
 def _yes_no(f: Field, value: bool | None, source: str) -> Answer:
     if value is None:
         return Answer(FLAG, source=source, note="not in your profile")
     word = "yes" if value else "no"
+    if f.kind == "combobox" and not f.options:   # options appear only once typed
+        return Answer(FILL, word.title(), source)
     if f.kind in CHOICE_KINDS:
-        choice = _pick(f.options, rf"^\s*{word}\b")
+        choice = _pick(f.options, rf"^\s*{word}\b") or _worded(f.options, value)
         if choice is None:
-            return Answer(FLAG, source=source, note=f"no plain {word.title()} option")
+            return Answer(FLAG, source=source, note=f"no clear {word.title()} option")
         return Answer(FILL, choice, source)
     return Answer(FILL, word.title(), source)
 
@@ -131,9 +162,13 @@ def posted_range(text: str) -> tuple[Decimal, Decimal] | None:
     return None
 
 
-def desired_salary(text: str) -> str | None:
-    """40% of the way up the posted range: yearly to the $1,000, hourly to the dollar."""
-    found = posted_range(text)
+def desired_salary(text: str, low: Decimal | None = None,
+                   high: Decimal | None = None) -> str | None:
+    """40% of the way up the range: yearly to the $1,000, hourly to the dollar.
+
+    The tracker's saved range wins over one found in the posting text.
+    """
+    found = (Decimal(low), Decimal(high)) if low and high and high >= low else posted_range(text)
     if not found:
         return None
     lo, hi = found
@@ -208,6 +243,13 @@ def answer_for(f: Field, profile: dict, job: Job) -> Answer:
     if f.kind == "textarea" and _has(label, r"cover letter"):
         return Answer(LETTER, source="cover letter")
 
+    for topic, pattern in (("gender", r"gender|\bsex\b"), ("hispanic", r"hispanic|latin"),
+                           ("race", r"\brace\b|ethnic"), ("veteran", r"veteran"),
+                           ("disability", r"disabilit"), ("pronouns", r"pronoun"),
+                           ("sexual orientation", r"orientation"),
+                           ("transgender", r"transgender")):
+        if _has(label, pattern):
+            return _self_id(f, selfid.get(topic.replace(" ", "_")), topic)
     rules: list[tuple[tuple[str, ...], object]] = [
         ((r"^(legal )?first name|^given name|first name$",), ("t", name.get("first"), "first name")),
         ((r"^(legal )?last name|^surname|^family name|last name$",),
@@ -223,7 +265,10 @@ def answer_for(f: Field, profile: dict, job: Job) -> Answer:
         ((r"street|address line|mailing address|^address$",),
          ("t", address.get("street"), "mailing address")),
         ((r"^zip|postal",), ("t", address.get("zip"), "mailing address zip")),
-        ((r"^state|province",), ("t", address.get("state"), "mailing address state")),
+        ((r"^state|province|^region",), ("t", (STATES.get(str(address.get("state") or "")
+                                                         .upper().strip())
+                                               if f.kind in CHOICE_KINDS else None)
+                                              or address.get("state"), "mailing address state")),
         ((r"country",), ("t", profile.get("country"), "country")),
         ((r"location|city|where are you (located|based)",), ("t", profile.get("city"), "city")),
         ((r"current (company|employer)|^company$|most recent (company|employer)|^employer",),
@@ -233,14 +278,15 @@ def answer_for(f: Field, profile: dict, job: Job) -> Answer:
         ((r"school|university|college|institution",),
          ("t", education.get("school"), "education: school")),
         ((r"degree",), ("t", education.get("degree"), "education: degree")),
-        ((r"discipline|field of study|major",),
+        ((r"discipline|field of study|^major\b|\bmajor$",),
          ("t", education.get("discipline"), "education: field of study")),
         ((r"sponsor|visa",), ("y", profile.get("needs_sponsorship"), "needs sponsorship")),
         ((r"authori[sz]ed to work|eligible to work|legally (able|permitted|authori)|"
           r"right to work|work authori[sz]ation",),
          ("y", profile.get("work_authorized_us"), "authorized to work in the US")),
         ((r"relocat",), ("y", profile.get("relocate"), "willing to relocate")),
-        ((r"notice|start date|when can you start|availability to start",),
+        ((r"notice period|earliest (possible )?start|available to start|when can you start|"
+          r"availability to start|desired start date",),
          ("t", profile.get("notice"), "notice")),
     ]
     for patterns, (how, value, what) in rules:
@@ -249,19 +295,16 @@ def answer_for(f: Field, profile: dict, job: Job) -> Answer:
             return _yes_no(f, value, source) if how == "y" else _text(f, value, source)
 
     if _has(label, r"salary|compensation|pay (expectation|requirement)|desired (pay|rate)"):
-        value = desired_salary(job.posting_text)
+        from_tracker = bool(job.salary_low and job.salary_high)
+        source = ("rule: 40% up the tracker's salary range" if from_tracker
+                  else "rule: 40% up the posted range")
+        value = desired_salary(job.posting_text, job.salary_low, job.salary_high)
         if value is None:
-            return Answer(FLAG, source="rule: 40% up the posted range",
-                          note="no pay range in the posting")
-        return Answer(FILL, value, "rule: 40% up the posted range")
+            return Answer(FLAG, source=source, note="no pay range in the tracker or the posting")
+        if f.kind == "number":   # a number box takes digits only
+            value = value.split()[0].replace("$", "").replace(",", "")
+        return Answer(FILL, value, source)
     if _has(label, r"how did you (hear|find|learn)|where did you (hear|find|see)|source"):
         return _heard(f, job)
-    for topic, pattern in (("gender", r"gender|\bsex\b"), ("hispanic", r"hispanic|latin"),
-                           ("race", r"\brace\b|ethnic"), ("veteran", r"veteran"),
-                           ("disability", r"disabilit"), ("pronouns", r"pronoun"),
-                           ("sexual orientation", r"orientation"),
-                           ("transgender", r"transgender")):
-        if _has(label, pattern):
-            return _self_id(f, selfid.get(topic.replace(" ", "_")), topic)
     return Answer(FLAG if f.required else BLANK, source="",
                   note="not something your profile answers")

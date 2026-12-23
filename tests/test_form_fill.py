@@ -70,7 +70,8 @@ def test_greenhouse(page, resume, tmp_path):
     assert by_label(r, "How many years").status == FLAGGED
     assert by_label(r, "I acknowledge").status == FLAGGED
     assert page.locator(".single-value").nth(2).inner_text() == ""   # consent never chosen
-    assert page.evaluate("document.getElementById('resume').files[0].name") == resume.name
+    assert by_label(r, "Resume").status == FILLED            # box replaced by the file name
+    assert resume.name in page.inner_text("body")
     assert by_label(r, "Cover Letter").status == FILLED
     assert page.evaluate("window.SUBMITTED") is False and r.blocked == []
     assert "Some required questions are left for you." in r.reasons

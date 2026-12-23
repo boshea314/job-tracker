@@ -143,17 +143,50 @@ def _join(*parts: str | None) -> str:
     return "\n\n".join(p.strip() for p in parts if p and p.strip())
 
 
+def _dollars(low: float, high: float, per: str = "") -> str:
+    hourly = high < 1000 or per.lower() in {"hour", "hourly", "per-hour"}
+    fmt = (lambda v: f"${v:,.2f}".replace(".00", "")) if hourly else (lambda v: f"${v:,.0f}")
+    return f"Pay range: {fmt(low)} - {fmt(high)}" + (" per hour" if hourly else " per year")
+
+
+def pay_line(site: str, data: dict) -> str:
+    """The posting's structured pay range as one line of text, or ""."""
+    try:
+        if site == "Greenhouse":
+            for r in data.get("pay_input_ranges") or []:
+                if r.get("min_cents") and r.get("max_cents"):
+                    return _dollars(r["min_cents"] / 100, r["max_cents"] / 100)
+        if site == "Lever":
+            r = data.get("salaryRange") or {}
+            if r.get("min") and r.get("max"):
+                return _dollars(float(r["min"]), float(r["max"]), r.get("interval", "")
+                                .replace("per-", ""))
+            return (data.get("salaryDescriptionPlain") or "").strip()
+        if site == "Ashby":
+            c = data.get("compensation") or {}
+            return (c.get("scrapeableCompensationSalarySummary")
+                    or c.get("compensationTierSummary") or "").strip()
+    except (TypeError, ValueError, AttributeError):
+        return ""
+    return ""
+
+
+FEED_EXTRAS = {"Greenhouse": "?pay_transparency=true", "Ashby": "?includeCompensation=true",
+               "Lever": ""}
+
+
 def fetch_posting(link: str, get_json: Callable[[str], object] = _get_json) -> Posting:
     site, url, pick = feed_url(link)
-    data = get_json(url)
+    data = get_json(url + FEED_EXTRAS[site])
     if site == "Greenhouse" and isinstance(data, dict):
-        text = html_to_text(unescape(data.get("content") or ""))
+        text = _join(html_to_text(unescape(data.get("content") or "")), pay_line(site, data))
         result = Posting(site, data.get("title"), data.get("company_name"), text, link)
     elif site == "Lever" and isinstance(data, dict):
         lists = [f"{x.get('text', '')}\n{html_to_text(x.get('content', ''))}"
                  for x in data.get("lists") or [] if isinstance(x, dict)]
         text = _join(data.get("openingPlain"), data.get("descriptionBodyPlain")
-                     or data.get("descriptionPlain"), *lists, data.get("additionalPlain"))
+                     or data.get("descriptionPlain"), *lists, data.get("additionalPlain"),
+                     pay_line(site, data))
         result = Posting(site, data.get("text"), None, text, link)
     elif site == "Ashby" and isinstance(data, dict):
         job = next((j for j in data.get("jobs") or []
@@ -162,6 +195,7 @@ def fetch_posting(link: str, get_json: Callable[[str], object] = _get_json) -> P
         if job is None:
             raise PostingError("The job site says this posting no longer exists.")
         text = job.get("descriptionPlain") or html_to_text(job.get("descriptionHtml") or "")
+        text = _join(text.strip(), pay_line(site, job))
         result = Posting(site, job.get("title"), None, text.strip(), link)
     else:
         raise PostingError(f"The job site's answer wasn't readable. {PASTE}")

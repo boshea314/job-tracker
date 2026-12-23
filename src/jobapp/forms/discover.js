@@ -45,12 +45,17 @@
   const out = [];
   let n = 0;
   const tag = (el) => { const k = 'f' + (n++); el.setAttribute('data-jobapp-key', k); return k; };
+  // Sites re-draw parts of the form as it is filled, which drops data attributes; an id or
+  // name survives that, so it is preferred.
+  const sel = (el) => el.id ? `#${CSS.escape(el.id)}`
+    : el.name ? `${el.tagName.toLowerCase()}[name="${CSS.escape(el.name)}"]` : '';
   const seenRadio = new Set();
   for (const el of document.querySelectorAll('input, select, textarea')) {
     const type = (el.getAttribute('type') || el.tagName).toLowerCase();
     if (['hidden', 'submit', 'button', 'image', 'reset', 'search', 'password'].includes(type)) continue;
     if (el.name === 'g-recaptcha-response' || el.name === 'h-captcha-response') continue;
-    if (type !== 'file' && type !== 'radio' && type !== 'checkbox' && !visible(el)) continue;
+    // Hidden checkboxes back styled Yes/No buttons; only boxes a person can see are listed.
+    if (type !== 'file' && type !== 'radio' && !visible(el)) continue;
     if (el.closest('[aria-hidden="true"]') && type !== 'file') continue;
     if (type === 'radio') {
       const group = el.name || el.id;
@@ -60,22 +65,22 @@
       const key = tag(el);
       radios.forEach((r, i) => { r.setAttribute('data-jobapp-key', key); r.setAttribute('data-jobapp-opt', String(i)); });
       const fs = el.closest('fieldset');
-      out.push({ key, kind: 'radio', label: (fs && clean(fs.querySelector('legend')?.innerText)) || titleNear(el),
+      out.push({ key, selector: el.name ? `input[type=radio][name="${CSS.escape(el.name)}"]` : '', kind: 'radio', label: (fs && clean(fs.querySelector('legend')?.innerText)) || titleNear(el),
                  required: radios.some((r) => r.required), options: radios.map((r) => labelOf(r)) });
       continue;
     }
     if (el.getAttribute('role') === 'combobox' && el.tagName === 'INPUT') {
-      out.push({ key: tag(el), kind: 'combobox', label: labelOf(el), required: required(el), options: [] });
+      out.push({ key: tag(el), selector: sel(el), kind: 'combobox', label: labelOf(el), required: required(el), options: [] });
       continue;
     }
     if (el.tagName === 'SELECT') {
-      out.push({ key: tag(el), kind: 'select', label: labelOf(el), required: required(el),
+      out.push({ key: tag(el), selector: sel(el), kind: 'select', label: labelOf(el), required: required(el),
                  options: [...el.options].map((o) => clean(o.text)).filter((t) => t && !/^(select|choose|--)/i.test(t)) });
       continue;
     }
     if (el.getAttribute('role') === 'combobox') continue;  // search boxes inside widgets
     const kind = el.tagName === 'TEXTAREA' ? 'textarea' : (['text', 'email', 'tel', 'url', 'number', 'file', 'checkbox'].includes(type) ? type : 'text');
-    out.push({ key: tag(el), kind, label: labelOf(el), required: required(el), options: [] });
+    out.push({ key: tag(el), selector: sel(el), kind, label: labelOf(el), required: required(el), options: [] });
   }
   // Groups of plain buttons used as choices, e.g. Ashby's Yes / No.
   const groups = new Map();

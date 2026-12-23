@@ -33,6 +33,11 @@ def test_yes_no_uses_the_options():
     assert (a.action, a.value) == (FILL, "Yes")
     a = ans("Will you require visa sponsorship?", "radio", ["Yes, I will", "No, I won't"])
     assert a.value == "No, I won't"
+    a = ans("Will you now or in the future require visa sponsorship?", "combobox",
+            ["Requires sponsorship for employment authorization", "Does not require sponsorship"])
+    assert a.value == "Does not require sponsorship"
+    a = ans("Do you need sponsorship?", "select", ["Sometimes", "Maybe later", "Unsure"])
+    assert a.action == FLAG   # not clear-cut: never guessed
     a = ans("Are you willing to relocate?", "select", ["Yes", "No"], required=True)
     assert a.action == FLAG  # not in the profile: never guessed
 
@@ -84,3 +89,29 @@ def test_unknown_required_is_flagged_unknown_optional_blank():
     assert ans("Favourite colour", required=True).action == FLAG
     assert ans("Favourite colour").action == BLANK
     assert ans("Country", "combobox", required=True, profile={}).action == FLAG
+
+
+def test_wrong_matches_fixed():
+    # "major life activities" is about disability, not a field of study
+    a = ans("Do you have a disability that substantially limits one or more of your major "
+            "life activities?", "select", ["Yes", "No", "I don't wish to answer"])
+    assert a.value == "I don't wish to answer"
+    # an education start date is not the notice period
+    assert ans("Start date month", "combobox", options=["January"]).action == BLANK
+    assert ans("What is your earliest start date?").source == "profile: notice"
+
+
+def test_state_uses_full_name_in_lists():
+    profile = PROFILE | {"mailing_address": {"state": "NY"}}
+    assert ans("Region (State/Province)", "combobox", profile=profile).value == "New York"
+    assert ans("State", "text", profile=profile).value == "NY"
+
+
+def test_salary_prefers_the_tracker_range():
+    from decimal import Decimal
+    job = Job("Example", "Analyst", None, "Pay: $50,000 - $60,000",
+              salary_low=Decimal("126000"), salary_high=Decimal("154000"))
+    a = ans("Desired salary", job=job)
+    assert (a.value, a.source) == ("$137,000", "rule: 40% up the tracker's salary range")
+    assert ans("Desired salary", "number", job=job).value == "137000"
+
