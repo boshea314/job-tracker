@@ -157,10 +157,8 @@ def _apply(app: Application, changes: dict[str, Any]) -> None:
     if "link" in changes:
         app.clean_link, app.job_key = clean_link(app.link), job_key(app.link)
     if changes.keys() & {"low_salary", "high_salary"} and "salary_period" not in changes:
-        if app.low_salary is None and app.high_salary is None:
-            app.salary_period = None
-        elif app.salary_period is None:
-            app.salary_period = salary_period(app.low_salary, app.high_salary, app.notes or "")
+        # Yearly or hourly follows the amounts, so a corrected salary corrects the period.
+        app.salary_period = salary_period(app.low_salary, app.high_salary, app.notes or "")
 
 
 def update_application(session: Session, app_id: int, changes: dict[str, Any]) -> Application:

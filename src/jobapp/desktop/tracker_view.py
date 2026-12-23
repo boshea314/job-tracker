@@ -3,15 +3,15 @@
 from datetime import date
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import QDate, QSortFilterProxyModel, Qt, QUrl, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QDesktopServices
+from PySide6.QtCore import QDate, QEvent, QRect, QSortFilterProxyModel, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit,
                                QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMenu, QMessageBox, QStyledItemDelegate, QTableView, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QMenu, QMessageBox, QStyle, QStyledItemDelegate,
+                               QStyleOptionButton, QTableView, QToolButton, QVBoxLayout, QWidget)
 
 from jobapp.colors import REJECTION_COLORS, STATUS_COLORS
-from jobapp.constants import PAY_PERIODS, REJECTION_REASONS, STATUSES
+from jobapp.constants import REJECTION_REASONS, STATUSES
 from jobapp.tracker import Filters
 
 from .tracker_model import FIELDS, TrackerModel
@@ -37,16 +37,44 @@ class TrackerProxy(QSortFilterProxyModel):
         return a < b
 
 
-class ComboDelegate(QStyledItemDelegate):
-    """Dropdown with the sheet's colors on each choice."""
+class _Combo(QComboBox):
+    popup_closed = Signal()
 
-    def __init__(self, options: list[str], colors: dict[str, tuple[str, str]], blank: bool,
-                 parent=None):
-        super().__init__(parent)
+    def hidePopup(self) -> None:
+        super().hidePopup()
+        self.popup_closed.emit()
+
+
+class ComboDelegate(QStyledItemDelegate):
+    """A dropdown with the sheet's colors. One click opens it; picking a choice saves it."""
+
+    def __init__(self, view: QAbstractItemView, options: list[str],
+                 colors: dict[str, tuple[str, str]], blank: bool):
+        super().__init__(view)
+        self.view = view
         self.options, self.colors, self.blank = options, colors, blank
 
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        painter.save()
+        fg = index.data(Qt.ItemDataRole.ForegroundRole)
+        if fg is not None:
+            painter.setPen(fg.color())
+        painter.drawText(option.rect.adjusted(0, 0, -6, 0),
+                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "▾")
+        painter.restore()
+
+    def editorEvent(self, event, model, option, index):
+        if (event.type() == QEvent.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton
+                and index.flags() & Qt.ItemFlag.ItemIsEditable):
+            self.view.setCurrentIndex(index)
+            self.view.edit(index)
+            return True
+        return super().editorEvent(event, model, option, index)
+
     def createEditor(self, parent, option, index):
-        box = QComboBox(parent)
+        box = _Combo(parent)
         if self.blank:
             box.addItem("")
         for text in self.options:
@@ -56,14 +84,73 @@ class ComboDelegate(QStyledItemDelegate):
                 i = box.count() - 1
                 box.setItemData(i, QBrush(QColor(bg)), Qt.ItemDataRole.BackgroundRole)
                 box.setItemData(i, QBrush(QColor(fg)), Qt.ItemDataRole.ForegroundRole)
+        box.activated.connect(lambda _: self.commitData.emit(box))
+        # Close once the list is gone, whether a choice was picked or not.
+        box.popup_closed.connect(lambda: QTimer.singleShot(0, lambda: self._close(box)))
         return box
 
+    def _close(self, box: QComboBox) -> None:
+        try:
+            self.closeEditor.emit(box)
+        except RuntimeError:  # already closed
+            pass
+
     def setEditorData(self, editor: QComboBox, index):
+        if editor.property("opened"):
+            return
+        editor.setProperty("opened", True)
         editor.setCurrentText(index.data(Qt.ItemDataRole.EditRole) or "")
-        editor.showPopup()
+        QTimer.singleShot(0, editor.showPopup)  # after the editor is placed in its cell
 
     def setModelData(self, editor: QComboBox, model, index):
-        model.setData(index, editor.currentText() or None, Qt.ItemDataRole.EditRole)
+        new = editor.currentText() or None
+        if new != (index.data(Qt.ItemDataRole.EditRole) or None):
+            model.setData(index, new, Qt.ItemDataRole.EditRole)
+
+
+class LinkDelegate(QStyledItemDelegate):
+    """The job link as an "Open posting" button. Right-click to edit or copy it."""
+
+    LABEL = "Open posting ↗"
+
+    def __init__(self, view: QAbstractItemView):
+        super().__init__(view)
+        self.view = view
+
+    @staticmethod
+    def _link(index) -> str:
+        return index.data(Qt.ItemDataRole.EditRole) or ""
+
+    @staticmethod
+    def button_rect(rect: QRect) -> QRect:
+        return rect.adjusted(4, 3, -4, -3)
+
+    def paint(self, painter, option, index):
+        link = self._link(index)
+        if not link:
+            super().paint(painter, option, index)
+            return
+        button = QStyleOptionButton()
+        button.rect = self.button_rect(option.rect)
+        button.text = self.LABEL if is_web_link(link) else "Not a web link"
+        button.state = QStyle.StateFlag.State_Raised
+        if is_web_link(link):
+            button.state |= QStyle.StateFlag.State_Enabled
+        style = option.widget.style() if option.widget else QGuiApplication.instance().style()
+        style.drawControl(QStyle.ControlElement.CE_PushButton, button, painter, option.widget)
+
+    def editorEvent(self, event, model, option, index):
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonDblClick:
+            return True  # a double click opens the link once, not an editor
+        if (kind == QEvent.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton
+                and self.button_rect(option.rect).contains(event.position().toPoint())):
+            link = self._link(index)
+            if is_web_link(link):
+                open_web_link(link)
+            return True
+        return super().editorEvent(event, model, option, index)
 
 
 class CheckMenuButton(QToolButton):
@@ -187,19 +274,17 @@ class TrackerView(QWidget):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
-        widths = {"company": 170, "status": 210, "role": 230, "low_salary": 95,
-                  "high_salary": 95, "date_submitted": 105, "link": 160,
-                  "rejection_reason": 230, "notes": 200, "salary_period": 60, "board": 110,
-                  "days": 55}
+        widths = {"company": 170, "status": 230, "role": 230, "low_salary": 95,
+                  "high_salary": 95, "date_submitted": 105, "link": 130,
+                  "rejection_reason": 250, "notes": 200, "board": 110, "days": 55}
         for i, f in enumerate(FIELDS):
             self.table.setColumnWidth(i, widths[f])
         self.table.setItemDelegateForColumn(
-            FIELDS.index("status"), ComboDelegate(STATUSES, STATUS_COLORS, False, self))
+            FIELDS.index("status"), ComboDelegate(self.table, STATUSES, STATUS_COLORS, False))
         self.table.setItemDelegateForColumn(
             FIELDS.index("rejection_reason"),
-            ComboDelegate(REJECTION_REASONS, REJECTION_COLORS, True, self))
-        self.table.setItemDelegateForColumn(
-            FIELDS.index("salary_period"), ComboDelegate(PAY_PERIODS, {}, True, self))
+            ComboDelegate(self.table, REJECTION_REASONS, REJECTION_COLORS, True))
+        self.table.setItemDelegateForColumn(FIELDS.index("link"), LinkDelegate(self.table))
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._menu)
         self.count = QLabel()
@@ -241,19 +326,32 @@ class TrackerView(QWidget):
                            "(shaded)")
 
     def _menu(self, pos) -> None:
-        index = self.proxy.mapToSource(self.table.indexAt(pos))
+        view_index = self.table.indexAt(pos)
+        index = self.proxy.mapToSource(view_index)
         if not index.isValid():
             return
-        link = self.model.value(index.row(), "link")
+        link = str(self.model.value(index.row(), "link") or "")
         menu = QMenu(self)
-        act = menu.addAction("Open link in browser")
-        act.setEnabled(bool(link) and urlsplit(str(link)).scheme in ("http", "https"))
-        if menu.exec(self.table.viewport().mapToGlobal(pos)) == act:
-            open_web_link(str(link))
+        open_act = menu.addAction("Open posting in browser")
+        open_act.setEnabled(is_web_link(link))
+        edit_act = menu.addAction("Edit link…" if link else "Add link…")
+        copy_act = menu.addAction("Copy link")
+        copy_act.setEnabled(bool(link))
+        chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
+        if chosen == open_act:
+            open_web_link(link)
+        elif chosen == edit_act:
+            self.table.edit(view_index.siblingAtColumn(FIELDS.index("link")))
+        elif chosen == copy_act:
+            QGuiApplication.clipboard().setText(link)
+
+
+def is_web_link(link: str) -> bool:
+    return urlsplit(link).scheme in ("http", "https") and bool(urlsplit(link).netloc)
 
 
 def open_web_link(link: str) -> bool:
     """Open only http(s) links, so a pasted value can't launch a local file or program."""
-    if urlsplit(link).scheme not in ("http", "https"):
+    if not is_web_link(link):
         return False
     return QDesktopServices.openUrl(QUrl(link))

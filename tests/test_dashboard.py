@@ -282,3 +282,14 @@ def test_connection_check_reports_without_changing(tmp_path):
                             username="u")
     r = test_connection(pg, "s3cret-pw")
     assert not r.ok and "s3cret-pw" not in r.message
+
+
+def test_salary_edit_corrects_yearly_or_hourly(engine):
+    with Session(engine) as s, s.begin():
+        a = add_application(s, company="Zulu", role="Analyst", status="Have Not Applied",
+                            low_salary=60.0, high_salary=70.0)
+        assert a.salary_period == "hour"
+        update_application(s, a.id, {"low_salary": "60000", "high_salary": "70000"})
+        assert a.salary_period == "year"
+        update_application(s, a.id, {"low_salary": None, "high_salary": None})
+        assert a.salary_period is None

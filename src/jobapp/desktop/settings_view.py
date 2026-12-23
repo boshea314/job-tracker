@@ -1,6 +1,7 @@
 """Settings: database connection, profile, facts, used sentences, and the user's API key."""
 
 import shutil
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import Signal
@@ -30,6 +31,7 @@ PROFILE_FIELDS = [
     ("Resume file (Linux)", ("resume_path", "linux")),
     ("Resume file (Windows)", ("resume_path", "windows")),
 ]
+CURRENT_SYSTEM = "windows" if sys.platform.startswith("win") else "linux"
 YES_NO = [("", None), ("Yes", True), ("No", False)]
 YES_NO_FIELDS = [("Authorized to work in the US", ("work_authorized_us",)),
                  ("Needs sponsorship", ("needs_sponsorship",)),
@@ -64,9 +66,13 @@ class ProfileTab(QWidget):
         form = QFormLayout(self)
         form.addRow(QLabel("Used to fill application forms and sign cover letters. Stored in "
                            "your database."))
+        self.browse: dict[tuple, QPushButton] = {}
         for label, path in PROFILE_FIELDS:
             self.edits[path] = QLineEdit()
-            form.addRow(label, self.edits[path])
+            if path[0] == "resume_path":
+                form.addRow(label, self._file_row(path))
+            else:
+                form.addRow(label, self.edits[path])
         for label, path in YES_NO_FIELDS:
             box = QComboBox()
             for text, value in YES_NO:
@@ -82,6 +88,36 @@ class ProfileTab(QWidget):
         row.addStretch(1)
         form.addRow(row)
         self.load()
+
+    def _file_row(self, path: tuple) -> QWidget:
+        """A resume path: chosen with Browse on the system it belongs to."""
+        edit = self.edits[path]
+        edit.setReadOnly(True)
+        edit.setPlaceholderText("No file chosen")
+        browse, clear = QPushButton("Browse…"), QPushButton("Clear")
+        browse.clicked.connect(lambda: self._choose_file(path))
+        clear.clicked.connect(edit.clear)
+        if path[1] != CURRENT_SYSTEM:
+            browse.setEnabled(False)
+            browse.setToolTip(f"Choose this file when running Job Tracker on "
+                              f"{path[1].capitalize()}.")
+        self.browse[path] = browse
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(edit, 1)
+        row.addWidget(browse)
+        row.addWidget(clear)
+        return box
+
+    def _choose_file(self, path: tuple) -> None:
+        current = self.edits[path].text()
+        start = str(Path(current).parent) if current else str(Path.home())
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "Choose your resume", start,
+            "Resumes (*.pdf *.docx *.doc *.rtf *.txt);;All files (*)")
+        if chosen:
+            self.edits[path].setText(str(Path(chosen)))
 
     def load(self) -> None:
         with Session(self.engine) as s:

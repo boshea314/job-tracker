@@ -19,7 +19,7 @@ COLUMNS = [
     ("low_salary", "Low Salary"), ("high_salary", "High Salary"),
     ("date_submitted", "Date Submitted"), ("link", "Link to Job Req"),
     ("rejection_reason", "Rejection Reason"), ("notes", "Notes/Contact"),
-    ("salary_period", "Pay"), ("board", "Board"), ("days", "Days"),
+    ("board", "Board"), ("days", "Days"),
 ]
 FIELDS = [f for f, _ in COLUMNS]
 READ_ONLY = {"board", "days"}
