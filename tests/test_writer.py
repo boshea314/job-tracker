@@ -169,19 +169,37 @@ def test_revision_sends_the_note_and_the_draft():
 
 # ---------- reaching Claude ----------
 
-def test_api_key_comes_first(isolated, monkeypatch, tmp_path):
+def test_claude_code_comes_first_unless_settings_say_otherwise(isolated, monkeypatch,
+                                                                tmp_path):
     from jobapp.db import get_engine
     from sqlalchemy.orm import Session
     monkeypatch.setattr(claude, "find_claude_code", lambda: "/usr/bin/claude")
+    keychain.set_api_key("sk-ant-test-1")
     with Session(get_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")) as s:
-        assert isinstance(choose_backend(s), ClaudeCodeBackend)
-        keychain.set_api_key("sk-ant-test-1")
+        assert isinstance(choose_backend(s), ClaudeCodeBackend)  # the default
+        claude.set_route(s, "api_key")
         backend = choose_backend(s)
         assert isinstance(backend, ApiBackend) and backend.model == claude.DEFAULT_MODEL
-        monkeypatch.setattr(claude, "find_claude_code", lambda: None)
         keychain.delete_api_key()
-        with pytest.raises(ClaudeUnavailable, match="API key"):
+        assert isinstance(choose_backend(s), ClaudeCodeBackend)  # falls back
+        monkeypatch.setattr(claude, "find_claude_code", lambda: None)
+        with pytest.raises(ClaudeUnavailable, match="Claude Code"):
             choose_backend(s)
+        with pytest.raises(ValueError):
+            claude.set_route(s, "browser")
+
+
+def test_claude_code_is_found_in_its_install_folder(monkeypatch, tmp_path):
+    import shutil
+    import sys
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(claude.Path, "home", lambda: tmp_path)
+    assert claude.find_claude_code() is None
+    exe = tmp_path / ".local" / "bin" / ("claude.exe" if sys.platform.startswith("win")
+                                         else "claude")
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    assert claude.find_claude_code() == str(exe)
 
 
 def test_model_setting(tmp_path):

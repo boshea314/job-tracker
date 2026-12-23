@@ -1,4 +1,6 @@
-"""Reaching Claude: the user's own API key first, then an installed Claude Code.
+"""Reaching Claude: an installed Claude Code (the user's Claude plan) or their own API key.
+
+Claude Code comes first by default; Settings > Letters can put the API key first instead.
 
 Every call asks for JSON matching a schema, so replies always parse. The API key is read
 from the keychain only for the call and is never logged, shown or put in an error.
@@ -7,8 +9,10 @@ from the keychain only for the call and is never logged, shown or put in an erro
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
@@ -22,6 +26,12 @@ MODEL_CHOICES = [  # (label, model id) shown in Settings
     ("Claude Sonnet 5.5 (faster, lower cost)", "claude-sonnet-5-5"),
 ]
 MODEL_SETTING = "claude_model"
+ROUTE_SETTING = "claude_route"
+ROUTE_CHOICES = [  # (label, value) shown in Settings
+    ("Claude Code (uses your Claude plan)", "claude_code"),
+    ("My own API key (billed by Anthropic separately)", "api_key"),
+]
+DEFAULT_ROUTE = "claude_code"
 EFFORT = "high"
 CLI_TIMEOUT = 600  # seconds
 
@@ -34,6 +44,19 @@ class Backend(Protocol):
     name: str
 
     def ask(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]: ...
+
+
+def get_route(session: Session) -> str:
+    row = session.get(Setting, ROUTE_SETTING)
+    return row.value if row and row.value in {r for _, r in ROUTE_CHOICES} else DEFAULT_ROUTE
+
+
+def set_route(session: Session, route: str) -> None:
+    if route not in {r for _, r in ROUTE_CHOICES}:
+        raise ValueError(f"Unknown route {route!r}")
+    row = session.get(Setting, ROUTE_SETTING) or Setting(key=ROUTE_SETTING)
+    row.value = route
+    session.add(row)
 
 
 def get_model(session: Session) -> str:
@@ -143,20 +166,33 @@ class ClaudeCodeBackend:
 
 
 def find_claude_code() -> str | None:
-    return shutil.which("claude")
+    """Claude Code on the PATH, or in its installer's usual folder.
+
+    An app opened from the desktop menu may not have ~/.local/bin on its PATH.
+    """
+    if found := shutil.which("claude"):
+        return found
+    name = "claude.exe" if sys.platform.startswith("win") else "claude"
+    for folder in (Path.home() / ".local" / "bin", Path.home() / ".claude" / "local"):
+        if (folder / name).is_file():
+            return str(folder / name)
+    return None
 
 
 def choose_backend(session: Session) -> Backend:
-    """The user's API key if saved, else Claude Code if installed."""
+    """The preferred way to reach Claude, or the other one if it isn't set up."""
     model = get_model(session)
     try:
         key = keychain.get_api_key()
     except keychain.KeychainUnavailable:
         key = None
-    if key:
-        return ApiBackend(key, model)
-    if exe := find_claude_code():
-        return ClaudeCodeBackend(exe, model)
+    exe = find_claude_code()
+    code = ClaudeCodeBackend(exe, model) if exe else None
+    api = ApiBackend(key, model) if key else None
+    order = [code, api] if get_route(session) == "claude_code" else [api, code]
+    for backend in order:
+        if backend is not None:
+            return backend
     raise ClaudeUnavailable(
-        "Cover letters need Claude. Add your own API key in Settings > Claude API key, "
-        "or install and sign in to Claude Code.")
+        "Cover letters need Claude. Install and sign in to Claude Code (it uses your Claude "
+        "plan), or add your own API key in Settings > Claude API key.")

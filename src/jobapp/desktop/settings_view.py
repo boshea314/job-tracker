@@ -364,10 +364,21 @@ class LettersTab(QWidget):
         with Session(engine) as s:
             self.model.setCurrentIndex(max(0, self.model.findData(claude_models.get_model(s))))
         self.model.currentIndexChanged.connect(self._model_changed)
+        self.route = QComboBox()
+        for label, route in claude_models.ROUTE_CHOICES:
+            self.route.addItem(label, route)
+        with Session(engine) as s:
+            self.route.setCurrentIndex(max(0, self.route.findData(claude_models.get_route(s))))
+        self.route.currentIndexChanged.connect(self._route_changed)
+        found = claude_models.find_claude_code()
+        self.route_note = QLabel("Claude Code is installed." if found else
+                                 "Claude Code isn't installed, so your API key is used.")
         form = QFormLayout(self)
         form.addRow(QLabel("Approved letters are saved as PDFs in this folder on this "
                            "computer."))
         form.addRow("PDF folder", row)
+        form.addRow("Write letters with", self.route)
+        form.addRow("", self.route_note)
         form.addRow("Claude model", self.model)
 
     def _browse(self) -> None:
@@ -376,6 +387,10 @@ class LettersTab(QWidget):
         if chosen:
             config.set_letters_folder(Path(chosen))
             self.folder.setText(str(Path(chosen)))
+
+    def _route_changed(self) -> None:
+        with Session(self.engine) as s, s.begin():
+            claude_models.set_route(s, self.route.currentData())
 
     def _model_changed(self) -> None:
         with Session(self.engine) as s, s.begin():
