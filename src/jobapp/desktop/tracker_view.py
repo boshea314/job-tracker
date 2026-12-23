@@ -255,6 +255,8 @@ class FilterBar(QWidget):
 
 
 class TrackerView(QWidget):
+    write_letter = Signal(int)  # application id
+
     def __init__(self, model: TrackerModel, parent=None):
         super().__init__(parent)
         self.model = model
@@ -337,6 +339,8 @@ class TrackerView(QWidget):
         edit_act = menu.addAction("Edit link…" if link else "Add link…")
         copy_act = menu.addAction("Copy link")
         copy_act.setEnabled(bool(link))
+        menu.addSeparator()
+        letter_act = menu.addAction("Write cover letter")
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         if chosen == open_act:
             open_web_link(link)
@@ -344,6 +348,8 @@ class TrackerView(QWidget):
             self.table.edit(view_index.siblingAtColumn(FIELDS.index("link")))
         elif chosen == copy_act:
             QGuiApplication.clipboard().setText(link)
+        elif chosen == letter_act:
+            self.write_letter.emit(self.model.app_id(index.row()))
 
 
 def is_web_link(link: str) -> bool:

@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from jobapp import keychain
+from jobapp import config, keychain
 from jobapp.config import ConnectionSettings
+from jobapp.letters import claude as claude_models
 from jobapp.letters.facts import Fact
 from jobapp.userdata import (FACT_KINDS, FACT_STATUSES, get_facts, get_profile,
                              get_stock_sentences, import_facts_yaml, import_profile_yaml,
@@ -344,6 +345,43 @@ class ClaudeTab(QWidget):
         self.refresh()
 
 
+class LettersTab(QWidget):
+    """Where approved PDFs go (this computer) and which Claude model writes letters."""
+
+    def __init__(self, engine: Engine, parent=None):
+        super().__init__(parent)
+        self.engine = engine
+        self.folder = QLineEdit(str(config.letters_folder()))
+        self.folder.setReadOnly(True)
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse)
+        row = QHBoxLayout()
+        row.addWidget(self.folder, 1)
+        row.addWidget(browse)
+        self.model = QComboBox()
+        for label, model in claude_models.MODEL_CHOICES:
+            self.model.addItem(label, model)
+        with Session(engine) as s:
+            self.model.setCurrentIndex(max(0, self.model.findData(claude_models.get_model(s))))
+        self.model.currentIndexChanged.connect(self._model_changed)
+        form = QFormLayout(self)
+        form.addRow(QLabel("Approved letters are saved as PDFs in this folder on this "
+                           "computer."))
+        form.addRow("PDF folder", row)
+        form.addRow("Claude model", self.model)
+
+    def _browse(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "Folder for cover letter PDFs",
+                                                  self.folder.text())
+        if chosen:
+            config.set_letters_folder(Path(chosen))
+            self.folder.setText(str(Path(chosen)))
+
+    def _model_changed(self) -> None:
+        with Session(self.engine) as s, s.begin():
+            claude_models.set_model(s, self.model.currentData())
+
+
 class SettingsView(QTabWidget):
     change_database = Signal()
 
@@ -368,4 +406,6 @@ class SettingsView(QTabWidget):
         self.addTab(self.profile, "Profile")
         self.addTab(self.facts, "Facts")
         self.addTab(self.sentences, "Used sentences")
+        self.letters = LettersTab(engine)
+        self.addTab(self.letters, "Letters")
         self.addTab(self.claude, "Claude API key")

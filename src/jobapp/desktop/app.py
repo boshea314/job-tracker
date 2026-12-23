@@ -73,7 +73,11 @@ def self_test() -> int:
         window = MainWindow(engine, ConnectionSettings(sqlite_path=str(Path(tmp) / "x.db")))
         window.show()
         app.processEvents()
-        ok = prepared.action == "created" and MIGRATIONS.is_dir() and window.model.rowCount() == 0
+        import anthropic  # the letters need it in a built app
+
+        from jobapp.letters.writer import prompt
+        ok = (prepared.action == "created" and MIGRATIONS.is_dir() and bool(anthropic.Anthropic)
+              and window.model.rowCount() == 0 and bool(prompt("rules")))
         window.close()
         engine.dispose()
     if sys.stdout is not None:  # a windowed Windows build has no console
