@@ -25,15 +25,16 @@ from jobapp.letters.writer import write_angle, write_letter
 from jobapp.models import Application, CoverLetter, Letter, Positioning
 
 from .tasks import Runner
+from .theme import tone
 
 USE_AS = ["Story 1", "Story 2", "Skip"]
 
 
 def _problems_html(fails: list[str], warns: list[str], ok_text: str) -> str:
     if not fails and not warns:
-        return f"<span style='color:#1b6e2a'>✓ {escape(ok_text)}</span>"
-    rows = [f"<li style='color:#a01818'>{escape(f)}</li>" for f in fails]
-    rows += [f"<li style='color:#8a5a00'>{escape(w)}</li>" for w in warns]
+        return f"<span style='color:{tone('ok')}'>✓ {escape(ok_text)}</span>"
+    rows = [f"<li style='color:{tone('error')}'>{escape(f)}</li>" for f in fails]
+    rows += [f"<li style='color:{tone('warn')}'>{escape(w)}</li>" for w in warns]
     return "<ul style='margin:0'>" + "".join(rows) + "</ul>"
 
 
@@ -217,7 +218,7 @@ class LetterEditor(QWidget):
         self.link_job = QPushButton("Link to tracker job…")
         self.link_job.clicked.connect(self._link_job)
         self.status = QLabel()
-        self.status.setStyleSheet("color:#555")
+        self.status.setStyleSheet(f"color:{tone('muted')}")
         head = QHBoxLayout()
         head.addWidget(self.title, 1)
         head.addWidget(self.status)
@@ -705,7 +706,7 @@ class LettersView(QWidget):
         new.clicked.connect(self.new_letter)
         self.folder = QLabel()
         self.folder.setWordWrap(True)
-        self.folder.setStyleSheet("color:#555")
+        self.folder.setStyleSheet(f"color:{tone('muted')}")
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)

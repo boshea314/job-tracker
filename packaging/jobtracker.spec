@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src" / "jobapp"
@@ -14,12 +14,16 @@ SRC = ROOT / "src" / "jobapp"
 datas = [
     (str(SRC / "migrations"), "jobapp/migrations"),
     (str(SRC / "letters" / "prompts"), "jobapp/letters/prompts"),
+    *[(str(f), "jobapp/forms") for f in (SRC / "forms").glob("*.js")],
+    # Form filling drives the user's Chrome through Playwright's driver (Node plus its package).
+    *collect_data_files("playwright", include_py_files=False),
 ]
 hidden = (
     collect_submodules("jobapp")
     + collect_submodules("keyring.backends")
     + collect_submodules("sqlalchemy.dialects.sqlite")
     + collect_submodules("sqlalchemy.dialects.postgresql")
+    + collect_submodules("playwright")
     + ["psycopg", "psycopg_binary", "alembic.runtime.migration", "logging.config"]
 )
 

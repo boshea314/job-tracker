@@ -121,13 +121,20 @@ class CoverLetter(Base):
 
 
 class FormRun(Base):
+    """One fill of one application form: what went where, and whether the user submitted."""
     __tablename__ = "form_runs"
     id: Mapped[int] = mapped_column(primary_key=True)
-    queue_item_id: Mapped[int] = mapped_column(ForeignKey("overnight_queue.id"))
+    queue_item_id: Mapped[int | None] = mapped_column(ForeignKey("overnight_queue.id"))
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"),
+                                                       index=True)
+    letter_id: Mapped[int | None] = mapped_column(ForeignKey("letters.id"))
     site: Mapped[str | None] = mapped_column(String(40))
+    url: Mapped[str | None] = mapped_column(Text)
     outcome: Mapped[str] = mapped_column(String(40))
     fields_json: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(default=now)
+    # Set only by the user's "I submitted this" button (rule 3).
+    submitted_at: Mapped[datetime | None]
 
 
 class Profile(Base):

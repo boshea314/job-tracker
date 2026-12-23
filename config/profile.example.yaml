@@ -4,12 +4,15 @@ email: ""
 phone: ""
 linkedin: ""
 city: ""
+country: ""
+website: ""
 mailing_address: {street: "", city: "", state: "", zip: ""}
 current: {company: "", title: ""}
-education: []
+education: {school: "", degree: "", discipline: ""}
 work_authorized_us: null
 needs_sponsorship: null
 notice: ""
 relocate: null
 resume_path: {linux: "", windows: ""}
-self_identification: {}
+# Blank answers become the form's decline option, or are left for you.
+self_identification: {gender: "", hispanic: "", race: "", veteran: "", disability: ""}

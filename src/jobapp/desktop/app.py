@@ -75,9 +75,15 @@ def self_test() -> int:
         app.processEvents()
         import anthropic  # the letters need it in a built app
 
+        from importlib.resources import files
+
+        from jobapp.forms import page as forms_page
         from jobapp.letters.writer import prompt
+        driver = files("playwright") / "driver"
+        forms_ok = bool(forms_page.GUARD and forms_page.DISCOVER) and driver.is_dir() and any(
+            p.name.startswith("node") for p in driver.iterdir())
         ok = (prepared.action == "created" and MIGRATIONS.is_dir() and bool(anthropic.Anthropic)
-              and window.model.rowCount() == 0 and bool(prompt("rules")))
+              and window.model.rowCount() == 0 and bool(prompt("rules")) and forms_ok)
         window.close()
         engine.dispose()
     if sys.stdout is not None:  # a windowed Windows build has no console

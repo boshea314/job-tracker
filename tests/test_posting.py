@@ -87,3 +87,19 @@ def test_almost_empty_posting_asks_for_paste():
 
 def test_html_to_text():
     assert html_to_text("<p>One&nbsp;two</p><ul><li>a</li><li>b</li></ul>") == "One two\n\n- a\n\n- b"
+
+
+def test_structured_pay_is_added_to_the_text():
+    from jobapp.letters.posting import pay_line
+    assert pay_line("Greenhouse", {"pay_input_ranges": [{"min_cents": 10000000,
+                                                          "max_cents": 14000000}]}) == \
+        "Pay range: $100,000 - $140,000 per year"
+    assert pay_line("Lever", {"salaryRange": {"min": 45, "max": 60, "interval": "per-hour-wage"}}
+                    ).startswith("Pay range: $45 - $60")
+    assert pay_line("Ashby", {"compensation": {"compensationTierSummary": "$120K – $150K"}}) == \
+        "$120K – $150K"
+    assert pay_line("Greenhouse", {"pay_input_ranges": []}) == ""
+    get, asked = feed("greenhouse")
+    fetch_posting(GH, get)
+    assert asked[0].endswith("?pay_transparency=true")
+

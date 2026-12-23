@@ -1,0 +1,43 @@
+<!doctype html><html><body>
+<h1>Data Analyst</h1><p>The pay range is $100,000 - $140,000.</p>
+<form id="application-form" action="/example/jobs/1" method="post" onsubmit="return false">
+  <label for="first_name">First Name*</label><input id="first_name" type="text" required>
+  <label for="last_name">Last Name*</label><input id="last_name" type="text" required>
+  <label for="email">Email*</label><input id="email" type="text" required>
+  <label for="phone">Phone*</label><input id="phone" type="tel" required>
+  <div class="select"><label for="country">Country*</label>
+    <div class="select__control"><span class="single-value"></span><input id="country" role="combobox" type="text" aria-required="true"></div></div>
+  <div class="select"><label for="candidate-location">Location (City)*</label>
+    <div class="select__control"><span class="single-value"></span><input id="candidate-location" role="combobox" type="text" aria-required="true"></div></div>
+  <label for="resume">Attach</label><div class="label">Resume/CV*</div><input id="resume" type="file" class="visually-hidden">
+  <button type="button">Attach</button>
+  <div class="field"><div class="label">Cover Letter</div><label for="cover_letter">Attach</label><input id="cover_letter" type="file"></div>
+  <label for="question_1">LinkedIn Profile*</label><input id="question_1" type="text" required>
+  <label for="question_2">What are your compensation expectations?</label><input id="question_2" type="text">
+  <label for="question_3">How many years of SQL experience do you have?*</label><input id="question_3" type="text" required>
+  <div class="select"><label for="question_4">I acknowledge the privacy notice*</label>
+    <div class="select__control"><span class="single-value"></span><input id="question_4" role="combobox" type="text" aria-required="true"></div></div>
+  <div class="select"><label for="question_5">Are you legally authorized to work in the United States?*</label>
+    <div class="select__control"><span class="single-value"></span><input id="question_5" role="combobox" type="text" aria-required="true"></div></div>
+  <div class="select"><label for="gender">Gender</label>
+    <div class="select__control"><span class="single-value"></span><input id="gender" role="combobox" type="text"></div></div>
+  <button type="submit">Submit application</button>
+</form>
+<script src="_common.js"></script>
+<script>
+combobox(document.getElementById('country'), ['Canada', 'United Kingdom', 'United States']);
+combobox(document.getElementById('candidate-location'), ['Springfield, Illinois, United States', 'Springfield, Missouri, United States']);
+combobox(document.getElementById('question_4'), ['I acknowledge']);
+combobox(document.getElementById('question_5'), ['Yes', 'No']);
+combobox(document.getElementById('gender'), ['Male', 'Female', 'Decline To Self Identify']);
+// Like the real site: once a file is attached, the upload box is replaced by its name.
+for (const id of ['resume', 'cover_letter']) {
+  const input = document.getElementById(id);
+  input.addEventListener('change', () => {
+    const name = document.createElement('span');
+    name.textContent = input.files[0].name;
+    input.replaceWith(name);
+  });
+}
+</script>
+</body></html>

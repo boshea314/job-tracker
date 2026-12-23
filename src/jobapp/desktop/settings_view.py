@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from jobapp import config, keychain
 from jobapp.config import ConnectionSettings
+from jobapp.forms import service as forms_service
 from jobapp.letters import claude as claude_models
 from jobapp.letters.facts import Fact
 from jobapp.userdata import (FACT_KINDS, FACT_STATUSES, get_facts, get_profile,
@@ -29,6 +30,14 @@ PROFILE_FIELDS = [
     ("State", ("mailing_address", "state")), ("ZIP", ("mailing_address", "zip")),
     ("Current company", ("current", "company")), ("Current title", ("current", "title")),
     ("Notice period", ("notice",)),
+    ("Country", ("country",)), ("Website", ("website",)),
+    ("School", ("education", "school")), ("Degree", ("education", "degree")),
+    ("Field of study", ("education", "discipline")),
+    ("Gender (self-ID)", ("self_identification", "gender")),
+    ("Hispanic or Latino (self-ID)", ("self_identification", "hispanic")),
+    ("Race (self-ID)", ("self_identification", "race")),
+    ("Veteran status (self-ID)", ("self_identification", "veteran")),
+    ("Disability status (self-ID)", ("self_identification", "disability")),
     ("Resume file (Linux)", ("resume_path", "linux")),
     ("Resume file (Windows)", ("resume_path", "windows")),
 ]
@@ -49,7 +58,9 @@ def _get(data: dict, path: tuple):
 
 def _set(data: dict, path: tuple, value) -> None:
     for key in path[:-1]:
-        data = data.setdefault(key, {})
+        if not isinstance(data.get(key), dict):
+            data[key] = {}   # e.g. an old empty education list becomes one entry
+        data = data[key]
     data[path[-1]] = value
 
 
@@ -65,6 +76,8 @@ class ProfileTab(QWidget):
         self.edits: dict[tuple, QLineEdit] = {}
         self.choices: dict[tuple, QComboBox] = {}
         form = QFormLayout(self)
+        form.addRow(QLabel("Self-ID answers left blank are filled with the form's decline "
+                           "option, or left for you."))
         form.addRow(QLabel("Used to fill application forms and sign cover letters. Stored in "
                            "your database."))
         self.browse: dict[tuple, QPushButton] = {}
@@ -377,6 +390,14 @@ class LettersTab(QWidget):
         form.addRow(QLabel("Approved letters are saved as PDFs in this folder on this "
                            "computer."))
         form.addRow("PDF folder", row)
+        self.form_letters = QComboBox()
+        for label, mode in forms_service.LETTER_MODES:
+            self.form_letters.addItem(label, mode)
+        with Session(engine) as s:
+            self.form_letters.setCurrentIndex(
+                max(0, self.form_letters.findData(forms_service.letter_mode(s))))
+        self.form_letters.currentIndexChanged.connect(self._form_letters_changed)
+        form.addRow("Cover letters in forms", self.form_letters)
         form.addRow("Write letters with", self.route)
         form.addRow("", self.route_note)
         form.addRow("Claude model", self.model)
@@ -387,6 +408,10 @@ class LettersTab(QWidget):
         if chosen:
             config.set_letters_folder(Path(chosen))
             self.folder.setText(str(Path(chosen)))
+
+    def _form_letters_changed(self) -> None:
+        with Session(self.engine) as s, s.begin():
+            forms_service.set_letter_mode(s, self.form_letters.currentData())
 
     def _route_changed(self) -> None:
         with Session(self.engine) as s, s.begin():

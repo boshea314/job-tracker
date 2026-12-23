@@ -1,0 +1,13 @@
+<!doctype html><html><body><div id="root">
+  <div class="ashby-application-form-field-entry"><label for="_systemfield_name">Name</label><input id="_systemfield_name" name="_systemfield_name" type="text" required></div>
+  <div class="ashby-application-form-field-entry"><label for="_systemfield_email">Email</label><input id="_systemfield_email" name="_systemfield_email" type="email" required></div>
+  <div class="ashby-application-form-field-entry"><label for="li">Link to your LinkedIn profile</label><input id="li" name="li" type="text" required></div>
+  <div class="ashby-application-form-field-entry"><label for="why">What's the most impressive thing you have done?</label><textarea id="why" name="why"></textarea></div>
+  <div class="ashby-application-form-field-entry"><label>Are you authorized to work in the US? *</label>
+    <div class="yesno"><button type="button" class="opt" onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('_active'));this.classList.add('_active')">Yes</button><button type="button" class="opt" onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('_active'));this.classList.add('_active')">No</button></div></div>
+  <div class="ashby-application-form-field-entry"><label for="cl">Cover letter</label><textarea id="cl" name="cl"></textarea></div>
+  <div class="ashby-application-form-field-entry"><label for="_systemfield_resume">Resume</label><input id="_systemfield_resume" type="file" required>
+    <button type="submit" onclick="window.SUBMITTED=true">Upload File</button></div>
+  <div><input type="checkbox" name="ack"> I agree to the terms</div>
+  <button type="submit" onclick="window.SUBMITTED=true">Submit Application</button>
+</div><script src="_common.js"></script></body></html>
